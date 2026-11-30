@@ -54,13 +54,19 @@ projects_eff <- function(projects, funds_group, ref_date = Sys.Date()) {
 #' Projects whose stored status disagrees with their dates
 #'
 #' @param projects_eff Result of [projects_eff()].
-#' @return The mismatching projects, earliest start first, with the columns the
-#'   status-check table shows.
+#' @return The mismatching projects, earliest start first: `acronym`, stored
+#'   `status`, `eff_status`, `correction` (what to set the status to),
+#'   `mismatch_reason`, `start_date`, `end_date`.
 status_check_table <- function(projects_eff) {
   projects_eff |>
     dplyr::filter(status_mismatch) |>
     dplyr::arrange(start_date) |>
-    dplyr::select(acronym, title, status, eff_status, mismatch_reason, start_date, end_date)
+    dplyr::transmute(
+      acronym, status, eff_status,
+      correction = ifelse(eff_status != status, paste0("set status to ", eff_status),
+                          "approve or reject it, or move the start date"),
+      mismatch_reason, start_date, end_date
+    )
 }
 
 #' Budget per research group, one row per funds_group edge
@@ -129,66 +135,74 @@ timeline_table <- function(projects_eff, funds_group, group = NULL, period = NUL
 #' KPIs for the selected research groups and years
 #'
 #' A project counts in the year of its start date (application date when it has
-#' no start date, e.g. rejected proposals). Its budget is the part funded by the
-#' selected groups, and rejected projects add no budget.
+#' no start date). Budget is the part funded by the selected groups; rejected
+#' projects add none. An application counts as approved in the year of its
+#' approval date when its status is approved, running or finished.
 #'
 #' @param projects_eff Result of [projects_eff()].
-#' @param funds_group,member_of,employees Tibbles from the `read_*()` functions.
+#' @param funds_group,participates_in Tibbles from the `read_*()` functions.
 #' @param group Research groups to include; `NULL` means all.
 #' @param year_range Length-2 integer vector; `NULL` means all years.
 #' @return `list(cards, years, projects)`:
-#'   `cards` one row with `projects`, `running`, `budget`, `success_rate`
-#'   (approved / (approved + rejected), `NA` without decisions), `researchers`
-#'   (active members) and `fte` (sum of their group percentages / 100);
-#'   `years` budget and project count per year and group;
+#'   `cards` one row with `budget`, `approved` (approved applications) and
+#'   `contacts` (distinct external contacts on those projects);
+#'   `years` per year and group: `budget`, `approved`;
 #'   `projects` the projects behind the numbers.
-kpi_summary <- function(projects_eff, funds_group, member_of, employees,
-                        group = NULL, year_range = NULL) {
-  groups <- group %||% union(funds_group$research_group, member_of$research_group)
+kpi_summary <- function(projects_eff, funds_group, participates_in, group = NULL,
+                        year_range = NULL) {
+  groups <- group %||% unique(funds_group$research_group)
   in_years <- \(year) {
     if (is.null(year_range)) !is.na(year) else !is.na(year) & year >= year_range[1] & year <= year_range[2]
   }
 
   pe <- projects_eff |>
-    dplyr::mutate(year = lubridate::year(dplyr::coalesce(start_date, application_date)))
+    dplyr::mutate(year = lubridate::year(dplyr::coalesce(start_date, application_date)),
+                  approval_year = lubridate::year(approval_date),
+                  is_approved = status %in% c("approved", "running", "finished"))
   funded <- funds_group |>
     dplyr::filter(research_group %in% groups) |>
-    dplyr::inner_join(dplyr::select(pe, acronym, year, eff_status), by = c("project" = "acronym")) |>
-    dplyr::filter(in_years(year))
+    dplyr::inner_join(dplyr::select(pe, acronym, year, eff_status, approval_year, is_approved),
+                      by = c("project" = "acronym"))
+  funded_in_range <- dplyr::filter(funded, in_years(year))
 
   projects <- pe |>
-    dplyr::filter(acronym %in% funded$project) |>
+    dplyr::filter(acronym %in% funded_in_range$project) |>
     dplyr::left_join(
-      funded |> dplyr::summarise(budget = sum(budget), .by = project),
+      funded_in_range |> dplyr::summarise(budget = sum(budget), .by = project),
       by = c("acronym" = "project")
     ) |>
     dplyr::mutate(budget = ifelse(eff_status == "rejected", 0, budget)) |>
     dplyr::arrange(year, acronym) |>
     dplyr::select(acronym, title, year, status, eff_status, budget)
 
-  active <- employees$email[employees$active]
-  members <- dplyr::filter(member_of, research_group %in% groups, employee %in% active)
-  approved <- sum(projects$status %in% c("approved", "running", "finished"))
-  rejected <- sum(projects$status == "rejected")
+  approved_rows <- funded |>
+    dplyr::filter(is_approved, in_years(approval_year)) |>
+    dplyr::distinct(project, approval_year)
+  contacts_in <- participates_in |>
+    dplyr::filter(project %in% projects$acronym[projects$eff_status != "rejected"])
 
-  n_projects <- nrow(projects)
-  n_running <- sum(projects$eff_status == "running")
-  total_budget <- sum(projects$budget)
   cards <- dplyr::tibble(
-    projects = n_projects,
-    running = n_running,
-    budget = total_budget,
-    success_rate = if (approved + rejected > 0) approved / (approved + rejected) else NA_real_,
-    researchers = dplyr::n_distinct(members$employee),
-    fte = sum(members$percentage) / 100
+    budget = sum(projects$budget),
+    approved = dplyr::n_distinct(approved_rows$project),
+    contacts = dplyr::n_distinct(contacts_in$external_contact)
   )
 
-  years_seq <- if (is.null(year_range)) sort(unique(projects$year)) else seq(year_range[1], year_range[2])
-  years <- funded |>
+  years_seq <- if (is.null(year_range)) {
+    sort(unique(c(funded_in_range$year, approved_rows$approval_year)))
+  } else {
+    seq(year_range[1], year_range[2])
+  }
+  budget_by_year <- funded_in_range |>
     dplyr::filter(eff_status != "rejected") |>
-    dplyr::summarise(budget = sum(budget), projects = dplyr::n(), .by = c(year, research_group)) |>
+    dplyr::summarise(budget = sum(budget), .by = c(year, research_group))
+  approved_by_year <- funded |>
+    dplyr::filter(is_approved, in_years(approval_year)) |>
+    dplyr::summarise(approved = dplyr::n_distinct(project), .by = c(approval_year, research_group)) |>
+    dplyr::rename(year = approval_year)
+  years <- dplyr::full_join(budget_by_year, approved_by_year, by = c("year", "research_group")) |>
     tidyr::complete(year = years_seq, research_group = sort(groups),
-                    fill = list(budget = 0, projects = 0)) |>
+                    fill = list(budget = 0, approved = 0)) |>
+    dplyr::mutate(dplyr::across(c(budget, approved), \(x) dplyr::coalesce(x, 0))) |>
     dplyr::arrange(year, research_group)
 
   list(cards = cards, years = years, projects = projects)
