@@ -20,24 +20,39 @@ compute_projects_eff <- projects_eff
 
 period_default <- range(c(tables$project$start_date, tables$project$end_date), na.rm = TRUE)
 group_choices <- tables$research_group$abbreviation
+programmes <- sort(unique(na.omit(tables$project$funding_programme)))
+project_choices <- sort(tables$project$acronym[tables$project$status != "rejected"])
+skill_categories <- sort(unique(na.omit(tables$skill$category)))
+active_staff <- tables$employee |> filter(active) |> arrange(last_name)
+path_choices <- path_people(tables)
+people_choices <- setNames(active_staff$email, paste(active_staff$first_name, active_staff$last_name))
 kpi_years <- tables$project |>
   transmute(year = year(coalesce(start_date, application_date))) |>
   pull(year) |> range(na.rm = TRUE)
 
 ui <- page_navbar(
-  title = "R3 ReE Research Network",
+  title = tagList(bsicons::bs_icon("diagram-3-fill"), "R3 ReE Research Network"),
+  window_title = "R3 ReE Research Network",
+  id = "main_tab",
+  fillable = c("Network", "Projects", "People"),  # Overview scrolls instead of squeezing its charts
+  theme = app_theme(),
   sidebar = sidebar(
+    width = 260,
     dateInput("ref_date", "Reference date", value = Sys.Date()),
-    checkboxInput("hide_rejected", "Hide rejected projects", value = TRUE),
-    checkboxGroupInput("status_filter", "Project status", choices = STATUSES, selected = STATUSES),
-    dateRangeInput("period", "Period", start = period_default[1], end = period_default[2]),
     selectInput("group", "Research group", choices = group_choices,
-                selected = group_choices, multiple = TRUE)
+                selected = group_choices, multiple = TRUE),
+    # Only the filters that act on the current tab are shown.
+    conditionalPanel(
+      "input.main_tab == 'Network' || input.main_tab == 'Projects'",
+      checkboxGroupInput("status_filter", "Project status", choices = STATUSES,
+                         selected = setdiff(STATUSES, "rejected")),
+      dateRangeInput("period", "Period", start = period_default[1], end = period_default[2])
+    )
   ),
-  nav_panel("Network", mod_network_ui("network")),
-  nav_panel("Projects", mod_projects_ui("projects", sort(unique(na.omit(tables$project$funding_programme))))),
-  nav_panel("People & skills", mod_people_ui("people")),
-  nav_panel("KPIs & export", mod_kpis_ui("kpis", kpi_years))
+    nav_panel(tagList(bsicons::bs_icon("speedometer2"), "Overview"), value = "Overview", mod_kpis_ui("kpis", kpi_years)),
+  nav_panel(tagList(bsicons::bs_icon("share"), "Network"), value = "Network", mod_network_ui("network", project_choices, path_choices)),
+  nav_panel(tagList(bsicons::bs_icon("kanban"), "Projects"), value = "Projects", mod_projects_ui("projects", programmes)),
+  nav_panel(tagList(bsicons::bs_icon("people"), "People"), value = "People", mod_people_ui("people", skill_categories, people_choices))
 )
 
 server <- function(input, output, session) {
@@ -46,10 +61,11 @@ server <- function(input, output, session) {
     compute_projects_eff(tables$project, tables$funds_group, input$ref_date)
   })
 
+  # Rejected projects are hidden by leaving "rejected" unticked in status_filter.
   filtered_graph <- reactive({
     build_graph(tables, projects_eff()) |>
-      filter_graph(projects_eff(), input$hide_rejected, input$status_filter, input$period,
-                   input$group %||% character())
+      filter_graph(projects_eff(), hide_rejected = FALSE, status_filter = input$status_filter,
+                   period = input$period, group = input$group %||% character())
   })
 
   # Written by observers only (node clicks, table row selections).
@@ -58,13 +74,12 @@ server <- function(input, output, session) {
   group <- reactive(input$group)
   period <- reactive(input$period)
   status_filter <- reactive(input$status_filter)
-  hide_rejected <- reactive(input$hide_rejected)
+  ref_date <- reactive(input$ref_date)
 
-  mod_network_server("network", tables, projects_eff, filtered_graph, selected_node)
-  mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter,
-                     hide_rejected)
-  mod_people_server("people", projects_eff, group)
-  mod_kpis_server("kpis", tables, projects_eff, group)
+  mod_kpis_server("kpis", tables, projects_eff, group, ref_date)
+  mod_network_server("network", tables, projects_eff, filtered_graph, selected_node, ref_date)
+  mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter)
+  mod_people_server("people", tables, projects_eff, selected_node, group, ref_date)
 }
 
 shinyApp(ui, server)
