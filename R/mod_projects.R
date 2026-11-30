@@ -1,11 +1,6 @@
-# Projects tab.
+# Projects tab (colours come from R/theme.R).
 # Built: status_check() -> check_table (Q3), budget_split() -> budget_bar (Q6),
 # timeline_data() -> timeline (Q4).
-
-STATUS_COLOURS <- c(
-  draft = "#B8B8B8", submitted = "#F2B134", approved = "#4C78A8",
-  running = "#54A24B", finished = "#7F7F7F", rejected = "#E45756"
-)
 
 mod_projects_ui <- function(id, programmes) {
   ns <- NS(id)
@@ -14,47 +9,59 @@ mod_projects_ui <- function(id, programmes) {
     height = "calc(100vh - 120px)",
     full_screen = TRUE,
     nav_panel(
-      "Status check",
-      p(class = "text-muted", "Projects whose status disagrees with their dates."),
-      DT::DTOutput(ns("check_table"))
+      "Timeline",
+      uiOutput(ns("timeline_title")),
+      plotly::plotlyOutput(ns("timeline"), height = "100%")
     ),
     nav_panel(
       "Budget split",
       selectInput(ns("programme"), "Funding programme", choices = programmes,
                   selected = programmes, multiple = TRUE),
+      uiOutput(ns("budget_title")),
       plotly::plotlyOutput(ns("budget_bar"), height = "100%")
     ),
     nav_panel(
-      "Timeline",
-      p(class = "text-muted", "Dated projects; the project selected elsewhere is outlined."),
-      plotly::plotlyOutput(ns("timeline"), height = "100%")
+      "Status check",
+      uiOutput(ns("check_title")),
+      DT::DTOutput(ns("check_table"))
     )
   )
 }
 
-mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter,
-                                hide_rejected) {
+mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter) {
   moduleServer(id, function(input, output, session) {
     status_check <- reactive(status_check_table(projects_eff()))
+
+    output$check_title <- renderUI({
+      action_title(sprintf("%d of %d projects have a status their dates contradict",
+                 nrow(status_check()), nrow(projects_eff())))
+    })
 
     # Q3
     output$check_table <- DT::renderDT({
       status_check() |>
-        dplyr::mutate(dplyr::across(c(start_date, end_date), as.character)) |>
-        DT::datatable(
-          selection = "single", rownames = FALSE,
-          colnames = c("Acronym", "Title", "Status", "Effective status", "Reason", "Start", "End"),
-          options = list(dom = "t", paging = FALSE)
-        )
+        dplyr::transmute(Project = acronym, `Stored status` = status,
+                         Correction = correction, Why = mismatch_reason) |>
+        DT::datatable(selection = "single", rownames = FALSE,
+                      options = list(dom = "t", paging = FALSE, ordering = FALSE))
     })
 
     # Budget per group for the chosen programmes and statuses.
     budget_split <- reactive({
       budget_split_table(projects_eff(), tables$funds_group,
-                         input$programme %||% character(), status_filter(), hide_rejected())
+                         input$programme %||% character(), status_filter(), hide_rejected = FALSE)
     })
 
-    # Q6
+    output$budget_title <- renderUI({
+      d <- budget_split()
+      if (nrow(d) == 0) return(action_title("No projects match the selection"))
+      top <- d |> dplyr::summarise(total = sum(budget), .by = research_group) |>
+        dplyr::slice_max(total, n = 1, with_ties = FALSE)
+      action_title(sprintf("%s receives the largest share: EUR %s", top$research_group,
+                 formatC(top$total, format = "d", big.mark = ",")))
+    })
+
+    # Q6: one colour per research group, projects separated by white lines.
     output$budget_bar <- plotly::renderPlotly({
       d <- budget_split()
       validate(need(nrow(d) > 0, "No projects match the selected programmes and statuses."))
@@ -62,18 +69,26 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
         dplyr::mutate(research_group = factor(research_group, levels = unique(research_group)),
                       hover = sprintf("%s<br>%s · %s<br>EUR %s", project, funding_programme,
                                       eff_status, formatC(budget, format = "d", big.mark = ","))) |>
-        plotly::plot_ly(x = ~research_group, y = ~budget, color = ~project, text = ~hover,
-                        hoverinfo = "text", type = "bar",
-                        colors = grDevices::hcl.colors(max(3, dplyr::n_distinct(d$project)), "Dark 3")) |>
-        plotly::layout(barmode = "stack",
-                       xaxis = list(title = "Research group"),
-                       yaxis = list(title = "Budget (EUR)"))
+        plotly::plot_ly(x = ~research_group, y = ~budget, color = ~research_group, text = ~hover,
+                        hoverinfo = "text", textposition = "none", type = "bar", colors = GROUP_COLOURS,
+                        marker = list(line = list(color = "#FFFFFF", width = 2))) |>
+        clean_layout(barmode = "stack", showlegend = FALSE,
+                     xaxis = list(title = ""), yaxis = list(title = "Budget (EUR)"))
     })
 
     # Dated projects for the chosen groups and period; marks the selected project.
     timeline_data <- reactive({
       timeline_table(projects_eff(), tables$funds_group, group() %||% character(),
                      period(), selected_node())
+    })
+
+    output$timeline_title <- renderUI({
+      d <- timeline_data()
+      nxt <- projects_eff() |>
+        dplyr::filter(eff_status %in% c("running", "approved"), !is.na(end_date)) |>
+        dplyr::slice_min(end_date, n = 1, with_ties = FALSE)
+      action_title(if (nrow(nxt) == 0) sprintf("%d projects shown; none is running", nrow(d))
+         else sprintf("%d projects shown; next to end: %s on %s", nrow(d), nxt$acronym, nxt$end_date))
     })
 
     # Q4
@@ -98,12 +113,12 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
       plotly::plot_ly(d, type = "bar", orientation = "h", y = ~acronym, x = ~length_ms,
                       base = ~start_ms, color = ~eff_status, colors = STATUS_COLOURS,
                       text = ~label, textposition = "outside", cliponaxis = FALSE,
+                      textfont = list(color = "#555555"),
                       hovertext = ~hover, hoverinfo = "text",
                       marker = list(line = list(color = ~outline, width = ~outline_width))) |>
-        plotly::layout(barmode = "overlay",
-                       xaxis = list(type = "date", title = ""),
-                       yaxis = list(title = ""),
-                       legend = list(title = list(text = "Status")))
+        clean_layout(barmode = "overlay", margin = list(l = 10, r = 90, t = 10, b = 10),
+                     xaxis = list(type = "date", title = ""), yaxis = list(title = ""),
+                     legend = list(orientation = "h", y = -0.1))
     })
 
     # Row click -> selected_node (state only, no output values computed here)
