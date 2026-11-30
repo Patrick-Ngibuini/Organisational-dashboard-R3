@@ -3,7 +3,7 @@ library(tidyr)
 library(purrr)
 library(lubridate)
 
-for (f in c("db.R", "read.R", "derive.R", "validate.R")) source(here::here("R", f))
+for (f in c("db.R", "read.R", "derive.R", "validate.R", "theme.R", "insights.R")) source(here::here("R", f))
 
 seed_path <- here::here("data", "seed.json")
 read_seed <- function() jsonlite::fromJSON(seed_path, simplifyVector = FALSE)

@@ -1,0 +1,44 @@
+library(shiny)
+library(bslib)
+source(here::here("R", "mod_people.R"))
+
+con <- new_db()
+tables <- read_all(con)
+DBI::dbDisconnect(con)
+ref <- as.Date("2026-11-29")
+pe <- projects_eff(tables$project, tables$funds_group, ref)
+
+test_that("people outputs render and a click makes the leaver the shared selection", {
+  sel <- reactiveVal(NULL)
+  testServer(
+    mod_people_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = sel,
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
+    {
+      session$setInputs(leaver = "bram.wouters@example.org", category = "ML", max_holders = 1,
+                        min_level = "expert", months = 6)
+      expect_match(as.character(output$leave_headline$html), "Bram Wouters leaves")
+      expect_equal(nrow(skill_coverage()), 2)
+      expect_gt(nrow(free_staff()), 0)
+      expect_true(nchar(output$skill_matrix) > 0)
+      session$setInputs(arc_click = "femke.jacobs@example.org")
+      expect_equal(sel(), "emp:femke.jacobs@example.org")
+    }
+  )
+})
+
+test_that("skills in use and suggestions render", {
+  testServer(
+    mod_people_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
+    {
+      session$setInputs(leaver = "bram.wouters@example.org", heat_category = "All")
+      expect_gt(nrow(skill_use()), 0)
+      expect_true(nchar(output$skill_heatmap) > 0)
+      expect_gt(nrow(suggestions()), 100)
+      expect_gt(backtest()$auc, 0.5)
+      expect_match(as.character(output$backtest_note$html), "Backtest")
+    }
+  )
+})
