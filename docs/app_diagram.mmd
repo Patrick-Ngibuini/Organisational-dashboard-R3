@@ -5,17 +5,22 @@ config:
 flowchart LR
   subgraph UI_IN["UI inputs"]
     I_ref(["input$ref_date"])
-    I_rej(["input$hide_rejected"])
     I_stat(["input$status_filter"])
     I_per(["input$period"])
     I_grp(["input$group"])
+    I_view(["input$view"])
+    I_col(["input$colour_by"])
+    I_hcat(["input$heat_category"])
     I_minp(["input$min_projects"])
-    I_cat(["input$skill_cat"])
+    I_cat(["input$category · skill_cat"])
     I_maxh(["input$max_holders"])
+    I_minl(["input$min_level"])
     I_prog(["input$programme"])
+    I_simp(["input$sim_project"])
     I_send(["input$sim_end"])
     I_sim(["input$simulate"])
     I_mon(["input$months"])
+    I_lv(["input$leaver"])
     I_pa(["input$person_a"])
     I_pb(["input$person_b"])
     I_mode(["input$path_mode"])
@@ -24,6 +29,7 @@ flowchart LR
     E_net{{"input$network_click"}}
     E_ct{{"input$contacts_table_rows_selected"}}
     E_ck{{"input$check_table_rows_selected"}}
+    E_arc{{"input$arc_click"}}
   end
 
   subgraph SERVER["Server logic"]
@@ -33,8 +39,11 @@ flowchart LR
     O_net[/"observeEvent: store network click"/]
     O_ct[/"observeEvent: store contact row"/]
     O_ck[/"observeEvent: store check row"/]
+    O_arc[/"observeEvent: store arc click"/]
     S_sel[["selected_node (reactiveVal)"]]
     O_hl[/"observe: highlight on network (proxy)"/]
+    O_lv[/"observe: selected person becomes leaver"/]
+    O_simp[/"observe: selected project to simulate"/]
     R_kc("key_contacts()")
     R_ego("ego_graph()")
     R_chk("status_check()")
@@ -46,6 +55,14 @@ flowchart LR
     R_path("shortest_path() · eventReactive")
     R_use("skill_use()")
     R_kpi("kpis()")
+    R_head("headline()")
+    R_part("partner_runway()")
+    R_leave("leave_impact()")
+    R_stand("stand_ins()")
+    R_arcs("collab_arcs()")
+    R_sug("suggest_collaborations()")
+    R_bt("backtest_suggestions()")
+    R_comm("network_communities()")
   end
 
   subgraph UI_OUT["UI outputs"]
@@ -62,15 +79,25 @@ flowchart LR
     P_use["output$skill_heatmap · Q10"]
     P_kpi["output$kpi_cards · Q11"]
     P_yrs["output$kpi_years · Q11"]
+    P_apr["output$kpi_approved · Q11"]
     P_dl["output$download_report · Q11"]
+    P_head["output$headline"]
+    P_part["output$partner_table"]
+    P_lh["output$leave_headline"]
+    P_stand["output$stand_ins"]
+    P_arcs["output$arcs"]
+    P_sug["output$suggestions"]
+    P_bt["output$backtest_note"]
+    P_pnet["output$path_network · Q9"]
   end
+
+  %% Action titles (output$*_title) read the same reactive as the chart they head.
 
   %% shared backbone
   D_seed --> R_eff
   I_ref --> R_eff
   D_seed --> R_fg
   R_eff --> R_fg
-  I_rej --> R_fg
   I_stat --> R_fg
   I_per --> R_fg
   I_grp --> R_fg
@@ -80,13 +107,16 @@ flowchart LR
   E_net -.->|trigger| O_net
   E_ct -.->|trigger| O_ct
   E_ck -.->|trigger| O_ck
+  E_arc -.->|trigger| O_arc
   O_net ==>|writes| S_sel
   O_ct ==>|writes| S_sel
   O_ck ==>|writes| S_sel
+  O_arc ==>|writes| S_sel
   S_sel --> O_hl
   R_kc --> O_hl
-  R_path --> O_hl
   O_hl ==>|updates| P_net
+  S_sel --> O_lv
+  S_sel --> O_simp
 
   %% Q1 key contacts
   R_fg --> R_kc
@@ -95,8 +125,10 @@ flowchart LR
 
   %% Q2 company ego network
   R_fg --> R_ego
+  I_view --> R_ego
   S_sel --> R_ego
   R_ego --> P_ego
+  R_ego --> P_net
 
   %% Q3 status check
   R_eff --> R_chk
@@ -104,30 +136,31 @@ flowchart LR
 
   %% Q4 timeline
   R_eff --> R_tl
+  D_seed --> R_tl
   I_grp --> R_tl
   I_per --> R_tl
   S_sel --> R_tl
-  D_seed --> R_tl
   R_tl --> P_tl
 
   %% Q5 rare skills
   D_seed --> R_sk
   I_cat --> R_sk
   I_maxh --> R_sk
+  I_minl --> R_sk
   R_sk --> P_sk
 
   %% Q6 budget split
   R_eff --> R_bud
+  D_seed --> R_bud
   I_prog --> R_bud
   I_stat --> R_bud
-  I_rej --> R_bud
-  D_seed --> R_bud
   R_bud --> P_bud
 
   %% Q7 what-if: project ends
   I_sim -.->|trigger| R_sim
-  R_fg --> R_sim
-  S_sel --> R_sim
+  D_seed --> R_sim
+  I_ref --> R_sim
+  I_simp --> R_sim
   I_send --> R_sim
   R_sim --> P_sim
 
@@ -136,6 +169,7 @@ flowchart LR
   R_eff --> R_free
   I_grp --> R_free
   I_mon --> R_free
+  I_ref --> R_free
   R_free --> P_free
 
   %% Q9 shortest path
@@ -146,21 +180,60 @@ flowchart LR
   I_pb --> R_path
   I_mode --> R_path
   R_path --> P_path
+  R_path --> P_pnet
 
   %% Q10 skills on running projects
   D_seed --> R_use
   R_eff --> R_use
-  I_cat --> R_use
+  I_hcat --> R_use
   R_use --> P_use
 
   %% Q11 KPIs + export
   R_eff --> R_kpi
+  D_seed --> R_kpi
   I_grp --> R_kpi
   I_yr --> R_kpi
-  D_seed --> R_kpi
   R_kpi --> P_kpi
   R_kpi --> P_yrs
+  R_kpi --> P_apr
   R_kpi --> P_dl
+
+  %% Overview headline and partners
+  R_eff --> R_head
+  D_seed --> R_head
+  R_head --> P_head
+  R_eff --> R_part
+  D_seed --> R_part
+  I_ref --> R_part
+  R_part --> P_part
+
+  %% Story: what if someone leaves, who could step in
+  I_lv --> R_leave
+  R_eff --> R_leave
+  D_seed --> R_leave
+  R_leave --> P_lh
+  I_lv --> R_stand
+  R_eff --> R_stand
+  D_seed --> R_stand
+  R_stand --> P_stand
+  R_eff --> R_arcs
+  D_seed --> R_arcs
+  R_arcs --> P_arcs
+  I_lv --> P_arcs
+  R_stand --> P_arcs
+
+  %% Network models: community colouring and suggested collaborations
+  D_seed --> R_comm
+  R_eff --> R_comm
+  R_comm --> P_net
+  I_col --> P_net
+  D_seed --> R_sug
+  R_eff --> R_sug
+  I_grp --> R_sug
+  R_sug --> P_sug
+  D_seed --> R_bt
+  R_eff --> R_bt
+  R_bt --> P_bt
 
   classDef widget fill:#dbeafe,stroke:#2563eb,color:#111
   classDef event fill:#fde68a,stroke:#b45309,color:#111
@@ -169,13 +242,13 @@ flowchart LR
   classDef observer fill:#ede9fe,stroke:#6d28d9,color:#111
   classDef state fill:#fce7f3,stroke:#be185d,color:#111
   classDef output fill:#ffffff,stroke:#111,color:#111
-  class I_ref,I_rej,I_stat,I_per,I_grp,I_minp,I_cat,I_maxh,I_prog,I_send,I_sim,I_mon,I_pa,I_pb,I_mode,I_find,I_yr widget
-  class E_net,E_ct,E_ck event
+  class I_ref,I_stat,I_per,I_grp,I_view,I_col,I_hcat,I_minp,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr widget
+  class E_net,E_ct,E_ck,E_arc event
   class D_seed data
-  class R_eff,R_fg,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_kpi conductor
-  class O_net,O_ct,O_ck,O_hl observer
+  class R_eff,R_fg,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_sug,R_bt,R_comm conductor
+  class O_net,O_ct,O_ck,O_arc,O_hl,O_lv,O_simp observer
   class S_sel state
-  class P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_path,P_use,P_kpi,P_yrs,P_dl output
+  class P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_path,P_use,P_kpi,P_yrs,P_apr,P_dl,P_head,P_part,P_lh,P_stand,P_arcs,P_sug,P_bt,P_pnet output
   style UI_IN fill:#fdf4ff,stroke:#d946ef
   style SERVER fill:#f0fdfa,stroke:#14b8a6
   style UI_OUT fill:#fff7ed,stroke:#f97316
