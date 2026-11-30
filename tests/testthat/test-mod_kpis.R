@@ -5,54 +5,55 @@ source(here::here("R", "mod_kpis.R"))
 con <- new_db()
 tables <- read_all(con)
 DBI::dbDisconnect(con)
-pe <- projects_eff(tables$project, tables$funds_group, as.Date("2026-10-18"))
-kpi <- \(...) kpi_summary(pe, tables$funds_group, tables$member_of, tables$employee, ...)
+ref <- as.Date("2026-11-29")
+pe <- projects_eff(tables$project, tables$funds_group, ref)
+kpi <- \(...) kpi_summary(pe, tables$funds_group, tables$participates_in, ...)
 
 test_that("kpi_summary totals over all groups and years", {
   k <- kpi()$cards
-  expect_equal(k$projects, 10)
-  expect_equal(k$running, sum(pe$eff_status == "running"))
   rejected <- pe$acronym[pe$status == "rejected"]
   expect_equal(k$budget, sum(tables$funds_group$budget[!tables$funds_group$project %in% rejected]))
-  expect_equal(k$success_rate, 8 / 9)  # 8 approved/running/finished, 1 rejected
-  expect_equal(k$researchers, 19)      # 19 of 20 employees are active
-  active <- tables$employee$email[tables$employee$active]
-  expect_equal(k$fte, sum(tables$member_of$percentage[tables$member_of$employee %in% active]) / 100)
+  expect_equal(k$budget, 2045000)
+  expect_equal(k$approved, 8)   # 5 running + 2 finished + 1 approved
+  expect_equal(k$contacts, 15)  # every contact is on a non-rejected project
 })
 
 test_that("kpi_summary follows group and year range", {
   dsai <- kpi(group = "DSAI")
   funded <- tables$funds_group$project[tables$funds_group$research_group == "DSAI"]
-  expect_equal(dsai$cards$projects, length(funded))
   expect_setequal(dsai$projects$acronym, funded)
   expect_equal(unique(dsai$years$research_group), "DSAI")
-  # budget is only DSAI's share of each project
-  expect_equal(dsai$cards$budget,
-               sum(tables$funds_group$budget[tables$funds_group$research_group == "DSAI" &
-                                             !tables$funds_group$project %in% "SHELFVISION"]))
+  expect_equal(dsai$cards$budget, 1015000)
 
   yrs <- kpi(year_range = c(2024L, 2025L))
   expect_true(all(yrs$projects$year %in% 2024:2025))
   expect_equal(sort(unique(yrs$years$year)), 2024:2025)  # empty years are zero-filled
 
-  expect_equal(kpi(group = character())$cards$projects, 0)
-  expect_true(is.na(kpi(group = character())$cards$success_rate))
+  none <- kpi(group = character())$cards
+  expect_equal(none$budget, 0)
+  expect_equal(none$approved, 0)
 })
 
-test_that("year budgets add up to the card budget", {
-  k <- kpi()
+test_that("yearly budgets add up to the card budget, approvals to the approved count", {
+  k <- kpi(year_range = c(2020L, 2026L))
   expect_equal(sum(k$years$budget), k$cards$budget)
+  one_group <- kpi(group = "SET", year_range = c(2023L, 2025L))
+  expect_equal(one_group$cards$budget, 530000)
+  expect_equal(one_group$cards$approved, 2)
+  expect_equal(one_group$cards$contacts, 5)
 })
 
-test_that("kpi outputs render and the report downloads", {
+test_that("overview outputs render and the report downloads", {
   testServer(
     mod_kpis_server,
-    args = list(tables = tables, projects_eff = reactive(pe), group = reactive(c("DSAI", "HCD", "SET"))),
+    args = list(tables = tables, projects_eff = reactive(pe),
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
     {
       session$setInputs(year_range = c(2020L, 2026L))
-      expect_equal(kpis()$cards$projects, 10)
+      expect_equal(kpis()$cards$approved, 8)
       expect_true(nchar(output$kpi_years) > 0)
-      expect_true(nchar(as.character(output$kpi_cards$html)) > 0)
+      expect_true(nchar(output$kpi_approved) > 0)
+      expect_match(as.character(output$headline$html), "On paper.*5.*projects are running. By their dates,.*1")
       expect_setequal(readxl::excel_sheets(output$download_report), c("KPIs", "Per year", "Projects"))
     }
   )

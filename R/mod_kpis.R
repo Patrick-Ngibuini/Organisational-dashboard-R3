@@ -1,51 +1,70 @@
-# KPIs & export tab.
-# Built: kpis() -> kpi_cards, kpi_years, download_report (all Q11).
+# Overview tab (KPIs & export): the headline, three KPIs for the chosen groups and
+# years, budget and approved applications per year, partners going cold, Excel export.
+# Built: headline_stats() -> headline, kpis() -> kpi_cards, kpi_years,
+# kpi_approved, download_report (Q11), partner_runway() -> partner_table.
 
 kpi_card <- function(title, value, icon_name) {
-  value_box(title = title, value = value, showcase = bsicons::bs_icon(icon_name))
+  value_box(title = title, value = value, showcase = bsicons::bs_icon(icon_name),
+            theme = bslib::value_box_theme(bg = "#EAF2F8", fg = "#12324D"))
 }
 
 mod_kpis_ui <- function(id, years) {
   ns <- NS(id)
-  layout_sidebar(
-    sidebar = sidebar(
+  tagList(
+    uiOutput(ns("headline")),
+    layout_columns(
+      fill = FALSE, col_widths = c(8, 4),
       sliderInput(ns("year_range"), "Years", min = min(years), max = max(years),
-                  value = range(years), step = 1, sep = ""),
-      downloadButton(ns("download_report"), "Download report (Excel)"),
-      width = 260
+                  value = range(years), step = 1, sep = "", width = "100%"),
+      div(class = "pt-4 text-end", downloadButton(ns("download_report"), "Download report (Excel)"))
     ),
     uiOutput(ns("kpi_cards")),
-    # Fixed height: the cards above are not fillable, so a 100% height collapses.
+    layout_columns(
+      col_widths = c(6, 6),
+      card(card_header("Budget per year"), plotly::plotlyOutput(ns("kpi_years"), height = "340px")),
+      card(card_header("Approved applications per year"),
+           plotly::plotlyOutput(ns("kpi_approved"), height = "340px"))
+    ),
+    p(class = "text-muted small",
+      "A project funded by two research groups counts for both in the charts."),
     card(
-      full_screen = TRUE,
-      min_height = "480px",
-      card_header("Budget per year and research group"),
-      plotly::plotlyOutput(ns("kpi_years"), height = "420px")
+      card_header("Partners with no running project"),
+      DT::DTOutput(ns("partner_table"))
     )
   )
 }
 
-mod_kpis_server <- function(id, tables, projects_eff, group) {
+mod_kpis_server <- function(id, tables, projects_eff, group, ref_date) {
   moduleServer(id, function(input, output, session) {
+    # Numbers behind the headline: stored vs real status, idle staff.
+    headline <- reactive(headline_stats(tables, projects_eff()))
+
+    output$headline <- renderUI({
+      h <- headline()
+      div(
+        class = "hero",
+        div(class = "hero-line",
+            "On paper ", span(class = "hero-num paper", h$stored_running), " projects are running. By their dates, ",
+            span(class = "hero-num real", h$running), "."),
+        div(class = "hero-sub",
+            sprintf("%d of %d staff are on no running project, and %d of %d project records need correcting.",
+                    h$idle, h$staff, h$mismatches, h$projects))
+      )
+    })
+
     kpis <- reactive({
-      kpi_summary(projects_eff(), tables$funds_group, tables$member_of, tables$employee,
+      kpi_summary(projects_eff(), tables$funds_group, tables$participates_in,
                   group() %||% character(), input$year_range)
     })
 
     # Q11
     output$kpi_cards <- renderUI({
       k <- kpis()$cards
-      eur <- \(x) paste("EUR", formatC(x, format = "d", big.mark = ","))
       layout_columns(
         fill = FALSE, col_widths = c(4, 4, 4),
-        kpi_card("Projects", k$projects, "journal-text"),
-        kpi_card("Running now", k$running, "play-circle"),
-        kpi_card("Budget (excl. rejected)", eur(k$budget), "cash-coin"),
-        kpi_card("Success rate",
-                 if (is.na(k$success_rate)) "n/a" else sprintf("%.0f%%", 100 * k$success_rate),
-                 "check2-circle"),
-        kpi_card("Researchers", k$researchers, "people"),
-        kpi_card("FTE", sprintf("%.1f", k$fte), "person-workspace")
+        kpi_card("Budget (EUR, excl. rejected)", formatC(k$budget, format = "d", big.mark = ","), "cash-coin"),
+        kpi_card("Approved applications", k$approved, "check2-circle"),
+        kpi_card("External contacts", k$contacts, "people")
       )
     })
 
@@ -54,13 +73,38 @@ mod_kpis_server <- function(id, tables, projects_eff, group) {
       d <- kpis()$years
       validate(need(nrow(d) > 0, "No research groups selected."))
       d |>
-        dplyr::mutate(hover = sprintf("%s %d<br>EUR %s<br>%d project(s)", research_group, year,
-                                      formatC(budget, format = "d", big.mark = ","), projects)) |>
-        plotly::plot_ly(x = ~year, y = ~budget, color = ~research_group, text = ~hover,
-                        hoverinfo = "text", type = "bar") |>
-        plotly::layout(barmode = "stack",
-                       xaxis = list(title = "Year", dtick = 1),
-                       yaxis = list(title = "Budget (EUR)"))
+        dplyr::mutate(hover = sprintf("%s %d<br>EUR %s", research_group, year,
+                                      formatC(budget, format = "d", big.mark = ","))) |>
+        plotly::plot_ly(x = ~year, y = ~budget, color = ~research_group, colors = GROUP_COLOURS,
+                        text = ~hover, hoverinfo = "text", textposition = "none", type = "bar") |>
+        clean_layout(barmode = "stack", xaxis = list(title = "", dtick = 1),
+                     yaxis = list(title = "EUR"), margin = list(l = 10, r = 10, t = 10, b = 50),
+                     legend = list(orientation = "h", y = -0.25))
+    })
+
+    # Q11
+    output$kpi_approved <- plotly::renderPlotly({
+      d <- kpis()$years
+      validate(need(nrow(d) > 0, "No research groups selected."))
+      d |>
+        dplyr::mutate(hover = sprintf("%s %d: %d approved", research_group, year, approved)) |>
+        plotly::plot_ly(x = ~year, y = ~approved, color = ~research_group, colors = GROUP_COLOURS,
+                        text = ~hover, hoverinfo = "text", textposition = "none", type = "bar") |>
+        clean_layout(barmode = "stack", xaxis = list(title = "", dtick = 1),
+                     yaxis = list(title = "Applications", dtick = 1),
+                     margin = list(l = 10, r = 10, t = 10, b = 50),
+                     legend = list(orientation = "h", y = -0.25))
+    })
+
+    # Partners where no project is running now, coldest first.
+    output$partner_table <- DT::renderDT({
+      partner_runway(tables, projects_eff(), ref_date()) |>
+        dplyr::filter(running == 0) |>
+        dplyr::transmute(Partner = company, Contacts = contacts,
+                         `Last project ended` = as.character(last_end),
+                         `Months without a running project` = months_since,
+                         `In the pipeline` = pipeline) |>
+        DT::datatable(rownames = FALSE, selection = "none", options = list(dom = "t", paging = FALSE))
     })
 
     # Q11
