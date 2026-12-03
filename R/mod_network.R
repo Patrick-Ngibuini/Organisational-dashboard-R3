@@ -135,7 +135,10 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
       types <- NODE_PRESETS[[input$view %||% names(NODE_PRESETS)[1]]]
       g$nodes <- dplyr::filter(g$nodes, type %in% types)
       g$edges <- dplyr::filter(g$edges, from %in% g$nodes$id, to %in% g$nodes$id)
-      ego_graph(g, ego_center())
+      # A company only touches its departments, so its ego view goes 3 steps:
+      # company -> departments -> contacts -> projects.
+      centre <- ego_center()
+      ego_graph(g, centre, order = if (startsWith(centre %||% "", "comp:")) 3 else 1)
     })
 
     output$view_label <- renderText({
