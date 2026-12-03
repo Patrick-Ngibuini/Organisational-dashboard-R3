@@ -3,7 +3,7 @@ library(tidyr)
 library(purrr)
 library(lubridate)
 
-for (f in c("db.R", "read.R", "derive.R", "validate.R", "theme.R", "insights.R")) source(here::here("R", f))
+for (f in c("db.R", "read.R", "derive.R", "validate.R", "theme.R", "insights.R", "search.R")) source(here::here("R", f))
 
 # The tests run against the course dataset, which is not in the repository.
 seed_path <- here::here("data", "seed.json")
