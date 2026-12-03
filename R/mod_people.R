@@ -65,6 +65,13 @@ mod_people_ui <- function(id, categories, people) {
   )
 }
 
+#' People tab, server
+#' @param tables Named list of all node and edge tables, from [read_all()].
+#' @param projects_eff Reactive: projects with effective status and budget.
+#' @param selected_node reactiveVal shared by all tabs; a person selected in the
+#'   network becomes the "leaver" here, and a click in the arc diagram writes it.
+#' @param group Reactive: research groups chosen in the sidebar.
+#' @param ref_date Reactive: the sidebar's reference date ("today").
 mod_people_server <- function(id, tables, projects_eff, selected_node, group, ref_date) {
   moduleServer(id, function(input, output, session) {
     leaver_name <- reactive(full_name(tables$employee, req(input$leaver)))
@@ -82,6 +89,8 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
     # Arc diagram of shared projects, with the leaver and best stand-ins marked.
     arcs <- reactive(collab_arcs(tables, projects_eff()))
 
+    # The arc diagram is custom D3 (www/arc_diagram.js), run through r2d3. A click
+    # on a person comes back to R as input$arc_click (see the observer below).
     output$arcs <- r2d3::renderD3({
       a <- arcs()
       best <- utils::head(stand_ins_r()$email[stand_ins_r()$similarity > 0], 3)

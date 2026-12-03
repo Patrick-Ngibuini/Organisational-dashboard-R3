@@ -2,12 +2,21 @@
 # years, budget and approved applications per year, partners going cold, Excel export.
 # Built: headline_stats() -> headline, kpis() -> kpi_cards, kpi_years,
 # kpi_approved, download_report (Q11), partner_runway() -> partner_table.
+#
+# Like every R/mod_*.R file this is a Shiny module: the UI function builds what
+# one tab shows, the server function computes it. ns()/moduleServer() give every
+# input and output a tab-specific id, so two tabs can both have e.g. a
+# "category" input without clashing. The calculations themselves live in
+# R/insights.R and R/derive.R, so they can be tested without Shiny.
 
 kpi_card <- function(title, value, icon_name) {
   value_box(title = title, value = value, showcase = bsicons::bs_icon(icon_name),
             theme = bslib::value_box_theme(bg = "#EAF2F8", fg = "#12324D"))
 }
 
+#' Overview tab, UI: headline, year slider + export button, KPI cards, two yearly
+#' bar charts and the table of partners without a running project.
+#' @param years Range of years for the slider (from app.R).
 mod_kpis_ui <- function(id, years) {
   ns <- NS(id)
   tagList(
@@ -34,6 +43,11 @@ mod_kpis_ui <- function(id, years) {
   )
 }
 
+#' Overview tab, server
+#' @param tables Named list of all node and edge tables, from [read_all()].
+#' @param projects_eff Reactive: projects with effective status and budget.
+#' @param group Reactive: research groups chosen in the sidebar.
+#' @param ref_date Reactive: the sidebar's reference date ("today").
 mod_kpis_server <- function(id, tables, projects_eff, group, ref_date) {
   moduleServer(id, function(input, output, session) {
     # Numbers behind the headline: stored vs real status, idle staff.

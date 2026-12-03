@@ -118,9 +118,12 @@ mod_network_ui <- function(id, projects, people) {
   )
 }
 
+#' Network tab, server
 #' @param tables Named list from [read_all()].
-#' @param projects_eff,filtered_graph Reactives from the main server.
-#' @param selected_node reactiveVal shared by all tabs.
+#' @param projects_eff,filtered_graph Reactives from the main server; the graph
+#'   already has the sidebar filters (status, period, group) applied.
+#' @param selected_node reactiveVal shared by all tabs: a click in the graph or a
+#'   row in the contacts table writes it; the graph highlights whatever it holds.
 #' @param ref_date Reactive reference date.
 mod_network_server <- function(id, tables, projects_eff, filtered_graph, selected_node, ref_date) {
   moduleServer(id, function(input, output, session) {
@@ -164,6 +167,8 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
         ) |>
         dplyr::select(from, to, title, dashes)
 
+      # visNetwork runs in the browser; these small JavaScript callbacks send the
+      # clicked node id back to R as input$network_click / input$network_dblclick.
       ns <- session$ns
       visNetwork::visNetwork(nodes, edges) |>
         visNetwork::visIgraphLayout(layout = "layout_with_fr", randomSeed = 42) |>
