@@ -28,20 +28,26 @@ dates and flags every record that needs correcting.
 
 ## What the app shows, and why
 
+The app opens on those three questions and every screen exists to answer one
+of them, or to go one step deeper. Ten views in five tabs:
+
 | Tab | What you see | Why it is there |
 |---|---|---|
-| **Overview** | One-sentence headline (idle staff, records to correct), KPI cards, budget and approved applications per year, partners with no running project, Excel export | The state of the department at a glance, and the partners that are going cold |
-| **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners, people & skills). Click a node for its details; double-click for its neighbourhood (ego view) | Questions 1 and 2: who worked with whom and through which project. Filter on research group SET to see the energy partners |
-| **Network** · Key contacts | External contacts that take part in several projects | The partners worth keeping warm |
+| **Start** | The three questions as cards, each one click from its answer, and **Find an expert**: type any topic and get the colleagues who know about it (ranked, with the skill, project or bio text that matched), the projects on it, and the companies we worked with on them. A link like `…/?q=dashboards` opens with that search | Questions 1 and 3 answered directly; question 2 jumps to the network |
+| **Overview** | One-sentence headline (projects really running, idle staff, records to correct), KPI cards, budget and approved applications per year, key contacts and partners with no running project, Excel export | The state of the department at a glance, and which partners to keep warm |
+| **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners, people & skills). Click a node for its details; double-click for its neighbourhood (a company: its departments, contacts and their projects) | Question 2: research group SET + the Partners view shows the energy partners and the projects that link us |
 | **Network** · Shortest path | The chain of people, projects and contacts between two people, by fewest steps, shared projects only, or closest ties | “Who can introduce me to …?” — our definition of network distance |
-| **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date | Shows the network as something that changes, not a snapshot |
+| **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date | The network as something that changes, not a snapshot |
 | **Projects** · Timeline | Dated projects per research group, coloured by real status | When things run and overlap |
 | **Projects** · Budget split | Budget per research group, stacked by project | Budget lives on the funding edges, so a project funded by two groups is split correctly |
 | **Projects** · Status check | Every project whose stored status contradicts its dates, with the reason | The trust goal: what to correct in the source data |
-| **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person by skill similarity | Question 3 in its people form: who knows the same things |
-| **People** · Rare skills / Skills in use | Skills held by few people; skills on running projects per group | Where knowledge is fragile |
-| **People** · Suggested collaborations | Pairs who never worked together but share skills and colleagues, with a backtest | A transparent recommendation instead of a black-box model |
-| **People** · Free staff | Who is free now or within a few months | Who can staff a new proposal |
+| **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person by skill similarity | If someone leaves: which knowledge is lost and who can take over |
+| **People** · Skills | Skills held by few people next to the skills in use on running projects, with one category filter | Where knowledge is fragile, and where it is needed now |
+
+After the intermediate presentation we cut three separate views (key contacts,
+free staff, suggested collaborations) to keep the dashboard focused: key contacts
+moved to the Overview, and who is free now is shown in the search results and
+the stand-ins. The calculations stay in `R/insights.R` and stay tested.
 
 The sidebar filters (reference date, research group, project status, period)
 apply to every tab, and only the filters that act on the current tab are shown.
@@ -138,7 +144,8 @@ with 8 departments, 15 external contacts and about 150 relations.
    filters.
 7. **Analyse** — `R/insights.R` computes what the tabs show: skill similarity,
    stand-ins, rare skills, key contacts, free staff, shortest paths,
-   the what-if simulation, partner runway and collaboration suggestions.
+   the what-if simulation, partner runway and collaboration suggestions;
+   `R/search.R` does the expert search.
 
 `export_seed()` writes the database back in exactly the `seed.json` format.
 
@@ -147,6 +154,12 @@ with 8 departments, 15 external contacts and about 150 relations.
 - **Effective status instead of stored status.** The status filter and all
   charts use the status derived from the dates; the stored status is shown
   next to it in the Status check.
+- **Keyword search instead of an embedding model.** Find an expert matches the
+  query words against skills, bios and project texts, forgiving enough to find
+  “home-care” for “healthcare” (shared prefixes and parts of compound words). It
+  runs locally, so no personal data leaves the machine, and every hit says why
+  it matched. The trade-off: it does not know that “energy” and “heat pump” are
+  related, which is why the energy question goes through the research group.
 - **No trained model.** With 20 employees and no labelled examples there is
   nothing to train on. Similarity is a weighted cosine similarity on skill
   levels (basic 1 … expert 4, rare skills weigh more); network distance is a
@@ -162,8 +175,8 @@ with 8 departments, 15 external contacts and about 150 relations.
 - **Differences from the assignment brief** — the app starts with
   `shiny::runApp()` instead of `docker compose up`; JSON import and export exist
   as functions (`import_seed()`, `export_seed()`) but not yet as buttons in the
-  app, and there are no edit forms; semantic search and the grounded chat
-  (optional in the brief) are not built.
+  app, and there are no edit forms; the search is keyword-based rather than
+  semantic, and the grounded chat (optional in the brief) is not built.
 
 ## Project layout
 
@@ -175,7 +188,9 @@ with 8 departments, 15 external contacts and about 150 relations.
 | `R/validate.R` | Business-rule checks, `validate_data()` |
 | `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `node_details()` |
 | `R/insights.R` | The calculations behind every tab |
+| `R/search.R` | Find an expert: `expert_search()` |
 | `R/theme.R` | The one colour palette and chart style used on every tab |
+| `R/mod_start.R` | Start tab |
 | `R/mod_kpis.R` | Overview tab |
 | `R/mod_network.R` | Network tab |
 | `R/mod_projects.R` | Projects tab |
