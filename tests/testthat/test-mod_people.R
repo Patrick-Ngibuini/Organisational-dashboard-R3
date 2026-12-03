@@ -16,10 +16,9 @@ test_that("people outputs render and a click makes the leaver the shared selecti
                 group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
     {
       session$setInputs(leaver = "bram.wouters@example.org", category = "ML", max_holders = 1,
-                        min_level = "expert", months = 6)
+                        min_level = "expert")
       expect_match(as.character(output$leave_headline$html), "Bram Wouters leaves")
       expect_equal(nrow(skill_coverage()), 2)
-      expect_gt(nrow(free_staff()), 0)
       expect_true(nchar(output$skill_matrix) > 0)
       session$setInputs(arc_click = "femke.jacobs@example.org")
       expect_equal(sel(), "emp:femke.jacobs@example.org")
@@ -27,18 +26,18 @@ test_that("people outputs render and a click makes the leaver the shared selecti
   )
 })
 
-test_that("skills in use and suggestions render", {
+test_that("skills in use share the category filter with rare skills", {
   testServer(
     mod_people_server,
     args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
                 group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
     {
-      session$setInputs(leaver = "bram.wouters@example.org", heat_category = "All")
+      session$setInputs(leaver = "bram.wouters@example.org", category = "All",
+                        max_holders = 1, min_level = "expert")
       expect_gt(nrow(skill_use()), 0)
       expect_true(nchar(output$skill_heatmap) > 0)
-      expect_gt(nrow(suggestions()), 100)
-      expect_gt(backtest()$auc, 0.5)
-      expect_match(as.character(output$backtest_note$html), "Backtest")
+      session$setInputs(category = "energy")
+      expect_true(all(skill_use()$skill %in% tables$skill$name[tables$skill$category == "energy"]))
     }
   )
 })

@@ -42,14 +42,17 @@ ui <- page_navbar(
   title = tagList(bsicons::bs_icon("diagram-3-fill"), "R3 ReE Research Network"),
   window_title = "R3 ReE Research Network",
   id = "main_tab",
-  fillable = c("Network", "Projects", "People"),  # Overview scrolls instead of squeezing its charts
+  fillable = c("Network", "Projects", "People"),  # Start and Overview scroll instead of squeezing
   theme = app_theme(),
   sidebar = sidebar(
     width = 260,
     dateInput("ref_date", "Reference date", value = Sys.Date()),
-    selectInput("group", "Research group", choices = group_choices,
-                selected = group_choices, multiple = TRUE),
     # Only the filters that act on the current tab are shown.
+    conditionalPanel(
+      "input.main_tab != 'Start'",
+      selectInput("group", "Research group", choices = group_choices,
+                  selected = group_choices, multiple = TRUE)
+    ),
     conditionalPanel(
       "input.main_tab == 'Network' || input.main_tab == 'Projects'",
       checkboxGroupInput("status_filter", "Project status", choices = STATUSES,
@@ -57,7 +60,9 @@ ui <- page_navbar(
       dateRangeInput("period", "Period", start = period_default[1], end = period_default[2])
     )
   ),
-    nav_panel(tagList(bsicons::bs_icon("speedometer2"), "Overview"), value = "Overview", mod_kpis_ui("kpis", kpi_years)),
+  # The app opens on the three questions it was built for; the other tabs go deeper.
+  nav_panel(tagList(bsicons::bs_icon("chat-square-text"), "Start"), value = "Start", mod_start_ui("start")),
+  nav_panel(tagList(bsicons::bs_icon("speedometer2"), "Overview"), value = "Overview", mod_kpis_ui("kpis", kpi_years)),
   nav_panel(tagList(bsicons::bs_icon("share"), "Network"), value = "Network", mod_network_ui("network", project_choices, path_choices)),
   nav_panel(tagList(bsicons::bs_icon("kanban"), "Projects"), value = "Projects", mod_projects_ui("projects", programmes)),
   nav_panel(tagList(bsicons::bs_icon("people"), "People"), value = "People", mod_people_ui("people", skill_categories, people_choices))
@@ -84,8 +89,19 @@ server <- function(input, output, session) {
   status_filter <- reactive(input$status_filter)
   ref_date <- reactive(input$ref_date)
 
-  mod_kpis_server("kpis", tables, projects_eff, group, ref_date)
-  mod_network_server("network", tables, projects_eff, filtered_graph, selected_node, ref_date)
+  # A button on one tab can ask to show something on another (e.g. "Show energy
+  # partners" on Start). app.R switches the tab and sidebar; the Network module
+  # sets its own view and focus node from the same request.
+  nav_request <- reactiveVal(NULL)
+  observeEvent(nav_request(), {
+    r <- nav_request()
+    if (!is.null(r$group)) updateSelectInput(session, "group", selected = r$group)
+    nav_select("main_tab", r$tab)
+  })
+
+  mod_start_server("start", tables, projects_eff, selected_node, nav_request)
+  mod_kpis_server("kpis", tables, projects_eff, filtered_graph, group, ref_date)
+  mod_network_server("network", tables, projects_eff, filtered_graph, selected_node, ref_date, nav_request)
   mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter)
   mod_people_server("people", tables, projects_eff, selected_node, group, ref_date)
 }
