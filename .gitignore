@@ -1,3 +1,6 @@
+# The dataset is not published: put the course's seed.json in data/ yourself.
+data/*.json
+data/csv/
 db/*.sqlite
 .Rhistory
 .RData
