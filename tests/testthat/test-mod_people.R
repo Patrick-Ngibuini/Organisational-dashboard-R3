@@ -26,6 +26,25 @@ test_that("people outputs render and a click makes the leaver the shared selecti
   )
 })
 
+test_that("the rare skills title counts skills and holders in plain English", {
+  testServer(
+    mod_people_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
+    {
+      title <- \() as.character(output$skill_title$html)
+      session$setInputs(leaver = "bram.wouters@example.org", category = "ML", max_holders = 1,
+                        min_level = "expert")
+      expect_match(title(), "2 skills rest on a single person")
+      # design: Service design has 2 holders, Prototyping 3, User research 6
+      session$setInputs(category = "design")
+      expect_match(title(), "No skill rests on a single person")
+      session$setInputs(max_holders = 2)
+      expect_match(title(), "1 skill rests on at most 2 people")
+    }
+  )
+})
+
 test_that("skills in use share the category filter with rare skills", {
   testServer(
     mod_people_server,

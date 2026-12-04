@@ -44,7 +44,10 @@ mod_people_ui <- function(id, categories, people) {
       ),
       layout_columns(
         col_widths = c(6, 6),
-        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "340px")),
+        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "340px"),
+             p(class = "text-muted small",
+               "Holders are active colleagues who have the skill at any level. ",
+               "\"Best holder at least\" keeps a skill only when its strongest holder reaches that level.")),
         card(uiOutput(ns("heat_title")), plotly::plotlyOutput(ns("skill_heatmap"), height = "340px"))
       )
     )
@@ -111,9 +114,10 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
     })
 
     output$skill_title <- renderUI({
-      d <- skill_coverage()
-      action_title(sprintf("%d skill%s rest on at most %d person%s", nrow(d), if (nrow(d) == 1) "" else "s",
-                 input$max_holders, if (input$max_holders == 1) "" else "s"))
+      n <- nrow(skill_coverage())
+      skills <- if (n == 0) "No skill rests" else if (n == 1) "1 skill rests" else sprintf("%d skills rest", n)
+      holders <- if (input$max_holders == 1) "a single person" else sprintf("at most %d people", input$max_holders)
+      action_title(sprintf("%s on %s", skills, holders))
     })
 
     # Q5
