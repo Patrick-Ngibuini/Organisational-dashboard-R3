@@ -29,7 +29,7 @@ dates and flags every record that needs correcting.
 ## What the app shows, and why
 
 The app opens on those three questions and every screen exists to answer one
-of them, or to go one step deeper. Ten views in five tabs:
+of them, or to go one step deeper. Eleven views in five tabs:
 
 | Tab | What you see | Why it is there |
 |---|---|---|
@@ -42,12 +42,15 @@ of them, or to go one step deeper. Ten views in five tabs:
 | **Projects** · Budget split | Budget per research group, stacked by project | Budget lives on the funding edges, so a project funded by two groups is split correctly |
 | **Projects** · Status check | Every project whose stored status contradicts its dates, with the reason | The trust goal: what to correct in the source data |
 | **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person by skill similarity | If someone leaves: which knowledge is lost and who can take over |
-| **People** · Skills | Skills held by few people next to the skills in use on running projects, with one category filter | Where knowledge is fragile, and where it is needed now |
+| **People** · Skills | Skills held by few people (Q5) next to the skills in use on running projects per research group, with the holders who are on no running project (Q10); one category filter | Where knowledge is fragile, where it is needed now, and which expertise sits idle |
+| **People** · Free staff | For the research groups in the sidebar: one bar per person up to the planned end of their last running or approved project, with the end of a look-ahead window (1–12 months) marked, and a table of who is free by then and their next project | Question 8: who becomes available in the coming months, based on planned end dates |
 
-After the intermediate presentation we cut three separate views (key contacts,
-free staff, suggested collaborations) to keep the dashboard focused: key contacts
-moved to the Overview, and who is free now is shown in the search results and
-the stand-ins. The calculations stay in `R/insights.R` and stay tested.
+After the intermediate presentation we cut two separate views (key contacts,
+suggested collaborations) to keep the dashboard focused: key contacts moved to
+the Overview. The calculations stay in `R/insights.R` and stay tested. Free staff
+was cut too and then brought back as a forecast, because only that view answers
+question 8 (who is free in the next N months); who is free now is also shown in
+the search results and the stand-ins.
 
 The sidebar filters (reference date, research group, project status, period)
 apply to every tab, and only the filters that act on the current tab are shown.

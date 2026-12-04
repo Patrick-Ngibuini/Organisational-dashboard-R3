@@ -185,38 +185,105 @@ key_contacts_table <- function(graph, min_projects = 2) {
 
 # ---- capacity (Q8) ----------------------------------------------------------
 
-#' Employees who are free, or become free within a number of months
+AVAILABILITY <- c("free now", "free in window", "busy")
+
+#' Last day of the look-ahead window
 #'
-#' Based on the planned end dates of running and approved projects.
+#' @param ref_date Reference date.
+#' @param months Window length in months.
+#' @return The date `months` calendar months after `ref_date`.
+window_end <- function(ref_date, months) {
+  as.Date(ref_date) %m+% base::months(months)
+}
+
+#' When each employee of some research groups runs out of project work
+#'
+#' A forecast from the planned dates of running and approved projects: no new
+#' projects and no submitted applications. Someone counts for every group they
+#' belong to, whatever their share. A project that starts after the window
+#' does not make someone busy in it; it is listed as `next_project`.
 #'
 #' @param tables Named list from [read_all()].
 #' @param projects_eff Result of [projects_eff()].
 #' @param group Research groups; `NULL` means all.
 #' @param months Look this many months ahead of `ref_date`.
 #' @param ref_date Reference date.
-#' @return `name`, `group`, `busy_until` (end of the last open project, `NA`
-#'   when free now) and `when` ("free now" or "free from <date>"), for people
-#'   with no open project after the window.
-free_staff_table <- function(tables, projects_eff, group = NULL, months = 6, ref_date = Sys.Date()) {
+#' @return One row per active employee in the groups: `email`, `name`,
+#'   `groups` (e.g. "HCD 70%, SET 30%"), `busy_until` (end of the last project
+#'   that starts within the window, `NA` when there is none), `free_from`,
+#'   `projects` (those projects with their end dates), `next_project`, `status`
+#'   (factor: "free now", "free in window" or "busy") and `when` (a short
+#'   label). Sorted by `free_from`, then name.
+staff_availability <- function(tables, projects_eff, group = NULL, months = 6, ref_date = Sys.Date()) {
   keep_group <- group
-  horizon <- as.Date(ref_date) %m+% base::months(months)
-  open_end <- tables$works_on |>
+  ref_date <- as.Date(ref_date)
+  horizon <- window_end(ref_date, months)
+
+  in_groups <- tables$member_of$employee[is.null(keep_group) |
+                                           tables$member_of$research_group %in% keep_group]
+  shares <- tables$member_of |>
+    dplyr::arrange(employee, dplyr::desc(percentage), research_group) |>
+    dplyr::summarise(groups = paste0(research_group, " ", percentage, "%", collapse = ", "),
+                     .by = employee)
+
+  work <- tables$works_on |>
     dplyr::inner_join(projects_eff, by = c("project" = "acronym")) |>
-    dplyr::filter(eff_status %in% c("running", "approved")) |>
-    dplyr::summarise(busy_until = max(end_date, na.rm = TRUE), .by = employee)
+    dplyr::filter(eff_status %in% c("running", "approved"),
+                  !is.na(start_date), !is.na(end_date))
+  busy <- work |>
+    dplyr::filter(start_date <= horizon) |>
+    dplyr::arrange(end_date) |>
+    dplyr::summarise(busy_until = max(end_date),
+                     projects = paste(project, "to", end_date, collapse = ", "),
+                     .by = employee)
+  upcoming <- work |>
+    dplyr::filter(start_date > horizon) |>
+    dplyr::slice_min(start_date, by = employee, n = 1, with_ties = FALSE) |>
+    dplyr::transmute(employee, next_project = paste(project, "from", start_date))
 
   tables$employee |>
-    dplyr::filter(active) |>
-    dplyr::left_join(primary_group_of(tables$member_of), by = c("email" = "employee")) |>
-    dplyr::left_join(open_end, by = c("email" = "employee")) |>
-    dplyr::filter(is.null(keep_group) | group %in% keep_group,
-                  is.na(busy_until) | busy_until <= horizon) |>
+    dplyr::filter(active, email %in% in_groups | is.null(keep_group)) |>
+    dplyr::left_join(shares, by = c("email" = "employee")) |>
+    dplyr::left_join(busy, by = c("email" = "employee")) |>
+    dplyr::left_join(upcoming, by = c("email" = "employee")) |>
     dplyr::transmute(
-      name = paste(first_name, last_name), group, busy_until,
-      when = ifelse(is.na(busy_until) | busy_until <= as.Date(ref_date), "free now",
-                    paste("free from", busy_until))
+      email, name = paste(first_name, last_name), groups, busy_until,
+      free_from = dplyr::coalesce(busy_until + 1, ref_date),
+      projects, next_project,
+      status = factor(dplyr::case_when(is.na(busy_until) ~ "free now",
+                                       free_from <= horizon ~ "free in window",
+                                       TRUE ~ "busy"), levels = AVAILABILITY),
+      when = dplyr::case_when(status == "free now" ~ "free now",
+                              status == "free in window" ~ paste("free from", free_from),
+                              TRUE ~ paste("busy until", busy_until))
     ) |>
-    dplyr::arrange(!is.na(busy_until), busy_until, name)
+    dplyr::arrange(free_from, name)
+}
+
+#' Employees who are free, or become free within a number of months (Q8)
+#'
+#' The rows of [staff_availability()] that are not busy at the end of the window.
+#'
+#' @inheritParams staff_availability
+#' @return Same columns as [staff_availability()].
+free_staff_table <- function(tables, projects_eff, group = NULL, months = 6, ref_date = Sys.Date()) {
+  staff_availability(tables, projects_eff, group, months, ref_date) |>
+    dplyr::filter(status != "busy")
+}
+
+#' Action title for the free staff view (Q8)
+#'
+#' @param d Result of [staff_availability()].
+#' @param end Last day of the window, from [window_end()].
+#' @param who Words for the staff counted, e.g. "SET" (empty for everyone).
+#' @return A sentence such as "By 2026-03-01, 8 of 9 SET staff will have no
+#'   running project (none already free)".
+availability_headline <- function(d, end, who = "") {
+  if (nrow(d) == 0) return("No active staff in the selected research groups")
+  n_now <- sum(d$status == "free now")
+  sprintf("By %s, %d of %d %s will have no running project (%s already free)",
+          end, sum(d$status != "busy"), nrow(d), trimws(paste(who, "staff")),
+          if (n_now == 0) "none" else n_now)
 }
 
 # ---- what if a project ends (Q7) -------------------------------------------
@@ -442,30 +509,102 @@ shortest_path_steps <- function(graph, from, to, mode = "fewest") {
 }
 
 # ---- skills on running projects (Q10) --------------------------------------
+# Q10 (our wording): which skills of [category] are in use, per research group,
+# on projects running at [reference date], and who holds them but is on no
+# running project? The data does not link projects to the skills they need, so
+# a skill counts as in use when someone who holds it works on a running project.
 
-#' People with a skill who work on projects running at the reference date
+# Running projects per employee at the reference date: `employee`, `projects`.
+running_work <- function(tables, projects_eff) {
+  running <- projects_eff$acronym[projects_eff$eff_status == "running"]
+  tables$works_on |>
+    dplyr::filter(project %in% running) |>
+    dplyr::summarise(projects = paste(sort(unique(project)), collapse = ", "), .by = employee)
+}
+
+# Active holders of the skills in a category, one row per group they belong to.
+skill_holders <- function(tables, category = NULL, group = NULL) {
+  keep_category <- category
+  keep_group <- group
+  skills <- tables$skill |>
+    dplyr::transmute(skill = as.character(name), category = as.character(category))
+  tables$has_skill |>
+    dplyr::mutate(skill = as.character(skill)) |>
+    dplyr::filter(employee %in% tables$employee$email[tables$employee$active]) |>
+    dplyr::inner_join(skills, by = "skill") |>
+    dplyr::filter(is.null(keep_category) | category %in% keep_category) |>
+    dplyr::inner_join(dplyr::select(tables$member_of, employee, research_group),
+                      by = "employee", relationship = "many-to-many") |>
+    dplyr::filter(is.null(keep_group) | research_group %in% keep_group)
+}
+
+#' Skills in use on running projects, per research group (Q10)
+#'
+#' Someone counts for every group they belong to, whatever their share (the
+#' same rule as Q8). Projects are running by their effective status at the
+#' reference date of `projects_eff`.
 #'
 #' @param tables Named list from [read_all()].
 #' @param projects_eff Result of [projects_eff()].
 #' @param category Skill category; `NULL` means all.
-#' @return `skill`, `research_group`, `people` (count) and `who`, for every
-#'   skill and group where at least one person is on a running project.
-skills_on_running <- function(tables, projects_eff, category = NULL) {
-  keep_category <- category
-  running <- projects_eff$acronym[projects_eff$eff_status == "running"]
-  on_running <- unique(tables$works_on$employee[tables$works_on$project %in% running])
-  skills <- tables$skill |> dplyr::mutate(name = as.character(name))
-
-  tables$has_skill |>
-    dplyr::filter(employee %in% on_running) |>
-    dplyr::mutate(skill = as.character(skill)) |>
-    dplyr::inner_join(tables$member_of, by = "employee", relationship = "many-to-many") |>
-    dplyr::left_join(skills, by = c("skill" = "name")) |>
-    dplyr::filter(is.null(keep_category) | category %in% keep_category) |>
+#' @param group Research groups; `NULL` means all.
+#' @return `skill`, `research_group`, `people` (count) and `who` (names with
+#'   their running projects), for every skill and group where at least one
+#'   holder is on a running project.
+skills_on_running <- function(tables, projects_eff, category = NULL, group = NULL) {
+  skill_holders(tables, category, group) |>
+    dplyr::inner_join(running_work(tables, projects_eff), by = "employee") |>
+    dplyr::mutate(name = full_name(tables$employee, employee)) |>
+    dplyr::arrange(name) |>
     dplyr::summarise(people = dplyr::n_distinct(employee),
-                     who = paste(sort(full_name(tables$employee, unique(employee))), collapse = ", "),
+                     who = paste0(name, " (", projects, ")", collapse = ", "),
                      .by = c(skill, research_group)) |>
     dplyr::arrange(skill, research_group)
+}
+
+#' Holders of each skill, split by whether they are on a running project (Q10)
+#'
+#' Supply against use: a skill whose holders are all on no running project is
+#' expertise the organisation has but does not use at the reference date.
+#'
+#' @inheritParams skills_on_running
+#' @return One row per skill held by active staff of the groups: `skill`,
+#'   `category`, `holders`, `in_use` (holders on a running project), `idle`
+#'   (the others), `users` and `idle_who` (names). Most used skills first.
+skill_use_split <- function(tables, projects_eff, category = NULL, group = NULL) {
+  skill_holders(tables, category, group) |>
+    dplyr::distinct(skill, category, employee) |>
+    dplyr::left_join(running_work(tables, projects_eff), by = "employee") |>
+    dplyr::mutate(name = full_name(tables$employee, employee), on_running = !is.na(projects)) |>
+    dplyr::arrange(name) |>
+    dplyr::summarise(holders = dplyr::n(), in_use = sum(on_running),
+                     users = paste(name[on_running], collapse = ", "),
+                     idle_who = paste(name[!on_running], collapse = ", "),
+                     .by = c(skill, category)) |>
+    dplyr::mutate(idle = holders - in_use, .after = in_use) |>
+    dplyr::arrange(dplyr::desc(in_use), dplyr::desc(holders), skill)
+}
+
+#' Action title for the skills in use view (Q10)
+#'
+#' @param split Result of [skill_use_split()].
+#' @param ref_date Reference date.
+#' @param category Skill category shown; `NULL` means all.
+#' @return A sentence such as "On 2025-06-01, 2 of 2 energy skills are in use
+#'   on running projects; every holder is on one".
+skill_use_headline <- function(split, ref_date, category = NULL) {
+  what <- if (is.null(category)) "skills" else paste(category, "skills")
+  if (nrow(split) == 0) return(sprintf("Nobody in the selected research groups holds %s", what))
+  idle <- unique(unlist(strsplit(split$idle_who[split$idle_who != ""], ", ")))
+  used <- sum(split$in_use > 0)
+  if (used == 0) {
+    return(sprintf("On %s, none of the %d %s is in use: no holder is on a running project",
+                   ref_date, nrow(split), what))
+  }
+  sprintf("On %s, %d of %d %s are in use on running projects; %s", ref_date, used, nrow(split), what,
+          if (length(idle) == 0) "every holder is on one"
+          else sprintf("%d %s on no running project", length(idle),
+                       if (length(idle) == 1) "holder is" else "holders are"))
 }
 
 # ---- network models: suggested collaborations and communities --------------

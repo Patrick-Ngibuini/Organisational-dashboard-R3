@@ -68,8 +68,44 @@ test_that("free_staff_table follows planned end dates", {
   expect_gte(nrow(later), nrow(now))
   expect_true("Hanne Goossens" %in% later$name)          # leads SENIORLINK, ends 2027-03-31
   expect_false("Hanne Goossens" %in% now$name)
-  expect_equal(unique(free_staff_table(tables, pe, "SET", 6, ref)$group), "SET")
+  expect_true(all(grepl("SET", free_staff_table(tables, pe, "SET", 6, ref)$groups)))
   expect_equal(nrow(free_staff_table(tables, pe, character(), 6, ref)), 0)
+})
+
+test_that("Q8 acceptance: SET staff whose projects all end within 6 months", {
+  ref <- as.Date("2025-09-01")
+  pe <- projects_eff(tables$project, tables$funds_group, ref)
+  a <- staff_availability(tables, pe, "SET", 6, ref)
+  # anyone with a share in SET counts, also Charlotte (40%), Karen (30%) and Quinten (33%)
+  expect_setequal(a$name, c("Charlotte De Wit", "Karen Smets", "Lars Hendrickx", "Marie Lambrechts",
+                            "Niels Van den Berghe", "Olivia De Coninck", "Pieter Aerts", "Quinten Dries"))
+  expect_true(all(a$status == "free in window"))
+  expect_equal(a$free_from[a$name == "Lars Hendrickx"], as.Date("2026-03-01"))   # WARMWIJK ends 2026-02-28
+  expect_equal(a$free_from[a$name == "Pieter Aerts"], as.Date("2026-03-01"))     # last of SENSEHOME and WARMWIJK
+  expect_equal(a$free_from[a$name == "Marie Lambrechts"], as.Date("2026-01-01"))  # SENSEHOME ends 2025-12-31
+  expect_equal(a$groups[a$name == "Karen Smets"], "HCD 70%, SET 30%")
+  expect_equal(availability_headline(a, window_end(ref, 6), "SET"),
+               "By 2026-03-01, 8 of 8 SET staff will have no running project (none already free)")
+
+  # one month less and the WARMWIJK team is still busy at the end of the window
+  b <- staff_availability(tables, pe, "SET", 5, ref)
+  expect_setequal(b$name[b$status == "busy"],
+                  c("Karen Smets", "Lars Hendrickx", "Niels Van den Berghe", "Pieter Aerts"))
+  expect_equal(nrow(free_staff_table(tables, pe, "SET", 5, ref)), 4)
+})
+
+test_that("a project that starts after the window does not make someone busy in it", {
+  ref <- as.Date("2025-06-01")
+  pe <- projects_eff(tables$project, tables$funds_group, ref)
+  a <- staff_availability(tables, pe, "HCD", 3, ref)  # window ends 2025-09-01
+  hanne <- a[a$name == "Hanne Goossens", ]
+  expect_equal(as.character(hanne$status), "free now")
+  expect_equal(hanne$next_project, "SENIORLINK from 2025-10-01")
+  expect_equal(as.character(a$status[a$name == "Femke Jacobs"]), "free in window")  # CITYPULSE ends 2025-07-31
+  expect_equal(as.character(a$status[a$name == "Quinten Dries"]), "busy")           # FRESHCAST ends 2025-09-30
+  expect_equal(as.character(a$status[a$name == "Ilse Mertens"]), "busy")            # XAICARE runs to 2026-08
+  expect_match(availability_headline(a, window_end(ref, 3), "HCD"), "4 of 8 HCD staff .*\\(3 already free\\)")
+  expect_equal(availability_headline(a[0, ], window_end(ref, 3)), "No active staff in the selected research groups")
 })
 
 test_that("simulate_project_end shows which partners lose their link", {
@@ -154,6 +190,47 @@ test_that("skills_on_running counts people on running projects by skill and grou
   more <- skills_on_running(tables, earlier, "ML")
   expect_true(all(more$skill %in% tables$skill$name[tables$skill$category == "ML"]))
   expect_gt(nrow(skills_on_running(tables, earlier)), nrow(now))
+})
+
+test_that("Q10 acceptance: energy skills in use on 2025-06-01, per group", {
+  # Given ref date 2025-06-01 and category energy, the view shows Building physics
+  # (Lars, Niels) and Energy monitoring (Lars, Marie, Olivia), from WARMWIJK and
+  # SENSEHOME. Olivia is SET 70 / DSAI 30, so she also counts under DSAI.
+  earlier <- projects_eff(tables$project, tables$funds_group, as.Date("2025-06-01"))
+  d <- skills_on_running(tables, earlier, "energy")
+  expect_equal(d$skill, c("Building physics", "Energy monitoring", "Energy monitoring"))
+  expect_equal(d$research_group, c("SET", "DSAI", "SET"))
+  expect_equal(d$people, c(2, 1, 3))
+  expect_equal(d$who[1], "Lars Hendrickx (WARMWIJK), Niels Van den Berghe (WARMWIJK)")
+  expect_equal(skill_use_headline(skill_use_split(tables, earlier, "energy"), "2025-06-01", "energy"),
+               "On 2025-06-01, 2 of 2 energy skills are in use on running projects; every holder is on one")
+  # Only the groups chosen in the sidebar.
+  expect_equal(skills_on_running(tables, earlier, "energy", "DSAI")$skill, "Energy monitoring")
+  expect_equal(nrow(skills_on_running(tables, earlier, "energy", character())), 0)
+})
+
+test_that("skill_use_split counts every active holder once, used or not", {
+  earlier <- projects_eff(tables$project, tables$funds_group, as.Date("2025-06-01"))
+  s <- skill_use_split(tables, earlier)
+  expect_equal(nrow(s), nrow(tables$skill))
+  expect_equal(s$in_use + s$idle, s$holders)
+  expect_false(is.unsorted(rev(s$in_use)))
+  # Els is the only NLP holder and is on no running project then.
+  nlp <- s[s$skill == "Natural language processing", ]
+  expect_equal(c(nlp$holders, nlp$in_use, nlp$idle_who), c("1", "0", "Els Vermeulen"))
+  # Sam (inactive) holds Energy monitoring but is not counted.
+  expect_equal(s$holders[s$skill == "Energy monitoring"], 3)
+  # Totals match skills_on_running summed over distinct people.
+  expect_equal(sum(s$in_use > 0), dplyr::n_distinct(skills_on_running(tables, earlier)$skill))
+})
+
+test_that("skill_use_headline handles no holders and no running projects", {
+  now <- skill_use_split(tables, pe, "energy")
+  expect_equal(skill_use_headline(now, ref, "energy"),
+               "On 2026-11-29, none of the 2 energy skills is in use: no holder is on a running project")
+  expect_match(skill_use_headline(skill_use_split(tables, pe), ref), "^On 2026-11-29, 4 of 16 skills .*15 holders are")
+  expect_equal(skill_use_headline(skill_use_split(tables, pe, "energy", "HCD"), ref, "energy"),
+               "Nobody in the selected research groups holds energy skills")
 })
 
 test_that("suggest_collaborations only proposes pairs who never shared a project", {

@@ -1,6 +1,7 @@
 # People & skills tab.
 # Built: leave_impact()/stand_ins() -> who could step in, collab_arcs() -> arc
-# diagram, skill_coverage() -> skill_matrix (Q5), skill_use() -> skill_heatmap (Q10).
+# diagram, skill_coverage() -> skill_matrix (Q5), skill_use() -> skill_heatmap (Q10),
+# availability() -> free_chart + free_staff (Q8).
 
 mod_people_ui <- function(id, categories, people) {
   ns <- NS(id)
@@ -44,9 +45,42 @@ mod_people_ui <- function(id, categories, people) {
       ),
       layout_columns(
         col_widths = c(6, 6),
-        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "340px")),
-        card(uiOutput(ns("heat_title")), plotly::plotlyOutput(ns("skill_heatmap"), height = "340px"))
+        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "420px"),
+             p(class = "text-muted small",
+               "Holders are active colleagues who have the skill at any level. ",
+               "\"Best holder at least\" keeps a skill only when its strongest holder reaches that level.")),
+        card(uiOutput(ns("heat_title")), plotly::plotlyOutput(ns("skill_heatmap"), height = "420px"),
+             p(class = "text-muted small",
+               "In use = held by someone on a project running at the reference date (the data does ",
+               "not say which skills a project needs). Grey bars are holders on no running project. ",
+               "Staff of the groups chosen in the sidebar; someone in several groups counts in each."))
       )
+    ),
+    nav_panel(
+      "Free staff",
+      layout_columns(
+        fill = FALSE, col_widths = c(4, 8),
+        sliderInput(ns("months"), "Look ahead (months)", min = 1, max = 12, value = 6, step = 1),
+        p(class = "text-muted small pt-3",
+          "Staff of the research groups chosen in the sidebar. Someone who works for several ",
+          "groups counts in each of them, whatever their share.")
+      ),
+      uiOutput(ns("free_title")),
+      layout_columns(
+        col_widths = c(7, 5),
+        card(
+          card_header("When each person's project work ends"),
+          plotly::plotlyOutput(ns("free_chart"), height = "420px")
+        ),
+        card(
+          card_header("Free by the end of the window"),
+          DT::DTOutput(ns("free_staff"))
+        )
+      ),
+      p(class = "text-muted small",
+        "A forecast from the planned end dates of running and approved projects. Submitted ",
+        "applications and projects that do not exist yet are not counted. A project that only ",
+        "starts after the window does not make someone busy; it is shown as their next project.")
     )
   )
 }
@@ -111,9 +145,10 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
     })
 
     output$skill_title <- renderUI({
-      d <- skill_coverage()
-      action_title(sprintf("%d skill%s rest on at most %d person%s", nrow(d), if (nrow(d) == 1) "" else "s",
-                 input$max_holders, if (input$max_holders == 1) "" else "s"))
+      n <- nrow(skill_coverage())
+      skills <- if (n == 0) "No skill rests" else if (n == 1) "1 skill rests" else sprintf("%d skills rest", n)
+      holders <- if (input$max_holders == 1) "a single person" else sprintf("at most %d people", input$max_holders)
+      action_title(sprintf("%s on %s", skills, holders))
     })
 
     # Q5
@@ -134,39 +169,135 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
         clean_layout(xaxis = list(title = ""), yaxis = list(title = ""))
     })
 
-    # Q10: people on projects running at the reference date, by skill and group.
+    # Q10: who uses each skill on a running project, per group, and who holds it
+    # but is on no running project.
+    # The category filter is shared with the rare skills card (Q5).
+    skill_category <- reactive(if (identical(input$category, "All")) NULL else input$category)
     skill_use <- reactive({
-      cat <- if (identical(input$category, "All")) NULL else input$category
-      skills_on_running(tables, projects_eff(), cat)
+      skills_on_running(tables, projects_eff(), skill_category(), group() %||% character())
+    })
+    skill_split <- reactive({
+      skill_use_split(tables, projects_eff(), skill_category(), group() %||% character())
     })
 
     output$heat_title <- renderUI({
-      d <- skill_use()
-      action_title(if (nrow(d) == 0) sprintf("No project is running on %s", ref_date())
-         else sprintf("%d skills are in use on projects running on %s",
-                      dplyr::n_distinct(d$skill), ref_date()))
+      action_title(skill_use_headline(skill_split(), ref_date(), skill_category()))
     })
 
-    # Q10
+    # Q10: heatmap of users per skill and group, next to bars of all holders.
     output$skill_heatmap <- plotly::renderPlotly({
-      d <- skill_use()
-      validate(need(nrow(d) > 0, "No project is running on this date. Try an earlier reference date."))
-      groups <- sort(unique(tables$member_of$research_group))
-      full <- tidyr::complete(d, skill, research_group = groups, fill = list(people = 0))
-      plotly::plot_ly(
-        x = factor(full$research_group, levels = groups), y = full$skill, z = full$people,
-        type = "heatmap", xgap = 3, ygap = 3,
-        text = ifelse(full$people > 0, full$who, "nobody"), hoverinfo = "text",
-        colorscale = list(c(0, "#f2f2f2"), c(1, "#08519c")), zmin = 0,
-        colorbar = list(title = "People", tickformat = "d")
+      s <- skill_split()
+      validate(need(nrow(s) > 0, "Nobody in the selected research groups holds a skill in this category."))
+      groups <- sort(group())
+      cells <- tidyr::expand_grid(skill = s$skill, research_group = groups) |>
+        dplyr::left_join(skill_use(), by = c("skill", "research_group")) |>
+        dplyr::mutate(people = dplyr::coalesce(people, 0L),
+                      hover = paste0("<b>", skill, "</b> · ", research_group, "<br>",
+                                     dplyr::coalesce(who, "nobody on a running project")))
+      top_first <- list(categoryorder = "array", categoryarray = rev(s$skill), title = "")
+      heat <- plotly::plot_ly(
+        cells, x = ~factor(research_group, levels = groups), y = ~skill, z = ~people,
+        type = "heatmap", xgap = 3, ygap = 3, showscale = FALSE,
+        colorscale = list(c(0, "#f2f2f2"), c(1, "#08519c")), zmin = 0, zmax = max(1, cells$people),
+        texttemplate = "%{z}", hovertext = ~hover, hoverinfo = "text"
       ) |>
-        clean_layout(xaxis = list(title = ""), yaxis = list(title = ""))
+        plotly::layout(xaxis = list(title = "", side = "top"), yaxis = top_first)
+      bar_hover <- \(who, n, what) paste0(n, " ", what, ifelse(who == "", "", paste0("<br>", who)))
+      bars <- plotly::plot_ly(s, y = ~skill, orientation = "h") |>
+        plotly::add_bars(x = ~in_use, name = "On a running project", marker = list(color = "#08519c"),
+                         hovertext = ~bar_hover(users, in_use, "on a running project"), hoverinfo = "text") |>
+        plotly::add_bars(x = ~idle, name = "On no running project", marker = list(color = NEUTRAL_COLOUR),
+                         hovertext = ~bar_hover(idle_who, idle, "on no running project"), hoverinfo = "text") |>
+        plotly::layout(barmode = "stack", xaxis = list(title = "Holders", side = "top", dtick = 1),
+                       yaxis = top_first)
+      plotly::subplot(heat, bars, shareY = TRUE, widths = c(0.55, 0.45), margin = 0.02, titleX = TRUE) |>
+        clean_layout(showlegend = TRUE, bargap = 0.35,
+                     legend = list(orientation = "h", x = 1, xanchor = "right", y = -0.05,
+                                   traceorder = "normal"),
+                     margin = list(l = 10, r = 10, t = 40, b = 10))
     })
 
-    # (Suggested collaborations and Free staff were separate views; they were cut
-    # to keep the dashboard focused. Who is free now is shown in the stand-ins
-    # table and in the Start tab's search. The calculations, suggest_collaborations(),
-    # backtest_suggestions() and free_staff_table() in R/insights.R, stay tested.)
+    # Q8: when each employee of the selected groups runs out of project work.
+    availability <- reactive({
+      staff_availability(tables, projects_eff(), group() %||% character(), input$months, ref_date())
+    })
+    free_staff <- reactive(dplyr::filter(availability(), status != "busy"))
+    free_until <- reactive(window_end(ref_date(), input$months))
+
+    output$free_title <- renderUI({
+      chosen <- group() %||% character()
+      who <- if (setequal(chosen, tables$research_group$abbreviation)) "" else paste(chosen, collapse = " + ")
+      action_title(availability_headline(availability(), free_until(), who))
+    })
+
+    # Q8: one bar per person from the reference date to the end of their last project.
+    output$free_chart <- plotly::renderPlotly({
+      d <- availability()
+      validate(need(nrow(d) > 0, "No active staff in the selected research groups."))
+      day_ms <- 86400000
+      ref <- as.Date(ref_date())
+      d <- d |>
+        dplyr::mutate(
+          start_ms = as.numeric(ref) * day_ms,
+          length_ms = as.numeric(free_from - ref) * day_ms,
+          label = ifelse(status == "free now", "free now", sub("^busy until", "busy to", when)),
+          hover = paste0("<b>", name, "</b> · ", groups, "<br>", when,
+                         ifelse(is.na(projects), "", paste0("<br>on: ", projects)),
+                         ifelse(is.na(next_project), "", paste0("<br>next: ", next_project)))
+        )
+      traces <- list(
+        list(status = "free in window", name = "Free by window end", colour = "#0072B2"),
+        list(status = "busy", name = "Still busy after it", colour = NEUTRAL_COLOUR)
+      )
+      p <- plotly::plot_ly()
+      for (t in traces) {
+        rows <- d[d$status == t$status, ]
+        if (nrow(rows) == 0) next
+        p <- plotly::add_bars(p, data = rows, y = ~name, x = ~length_ms, base = ~start_ms,
+                              orientation = "h", name = t$name, marker = list(color = t$colour),
+                              text = ~label, textposition = "outside", cliponaxis = FALSE,
+                              textfont = list(color = "#555555"),
+                              hovertext = ~hover, hoverinfo = "text")
+      }
+      now <- d[d$status == "free now", ]
+      if (nrow(now) > 0) {
+        p <- plotly::add_trace(p, data = now, y = ~name, x = ~start_ms, name = "Free now", type = "scatter",
+                                 marker = list(color = "#0072B2", size = 10, symbol = "diamond"),
+                                 text = ~label, textposition = "middle right", mode = "markers+text",
+                                 textfont = list(color = "#555555"),
+                                 hovertext = ~hover, hoverinfo = "text")
+      }
+      end_ms <- as.numeric(free_until()) * day_ms
+      p |>
+        clean_layout(
+          barmode = "overlay", bargap = 0.4, showlegend = TRUE,
+          margin = list(l = 10, r = 110, t = 30, b = 10),
+          xaxis = list(type = "date", title = ""),
+          yaxis = list(title = "", categoryorder = "array", categoryarray = rev(d$name)),
+          legend = list(orientation = "h", y = -0.08),
+          shapes = list(list(type = "line", layer = "below", x0 = end_ms, x1 = end_ms, y0 = 0, y1 = 1, yref = "paper",
+                             line = list(color = ACCENT_COLOUR, dash = "dash", width = 1.5))),
+          annotations = list(list(x = end_ms, y = 1, yref = "paper", yanchor = "bottom",
+                                  text = paste("window ends", free_until()), showarrow = FALSE,
+                                  font = list(size = 12, color = "#555555")))
+        )
+    })
+
+    # Q8: names of the people who are free by the end of the window.
+    output$free_staff <- DT::renderDT({
+      d <- free_staff()
+      validate(need(nrow(d) > 0, "Nobody is free by the end of the window."))
+      d |>
+        dplyr::transmute(Name = name, Groups = groups,
+                         `Free from` = ifelse(status == "free now", "now", as.character(free_from)),
+                         `Next project` = dplyr::coalesce(next_project, "")) |>
+        DT::datatable(rownames = FALSE, selection = "none", class = "compact stripe",
+                      options = list(dom = "t", paging = FALSE, ordering = FALSE, scrollX = TRUE))
+    })
+
+    # (Suggested collaborations was a separate view; it was cut to keep the dashboard
+    # focused. suggest_collaborations() and backtest_suggestions() in R/insights.R
+    # stay tested. Who is free now is also shown in the stand-ins and the Start search.)
 
     # Clicking a person makes them the leaver and the shared selection.
     observeEvent(input$arc_click, {
