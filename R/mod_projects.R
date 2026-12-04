@@ -28,8 +28,15 @@ mod_projects_ui <- function(id, programmes) {
   )
 }
 
+#' Projects tab, server
+#' @param tables Named list of all node and edge tables, from [read_all()].
+#' @param projects_eff Reactive: projects with effective status and budget.
+#' @param selected_node reactiveVal shared by all tabs; a row click here writes
+#'   it, and the timeline outlines the selected project.
+#' @param group,period,status_filter Reactives with the sidebar filters.
 mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter) {
   moduleServer(id, function(input, output, session) {
+    # Projects whose stored status contradicts their dates, with the correction.
     status_check <- reactive(status_check_table(projects_eff()))
 
     output$check_title <- renderUI({
@@ -82,6 +89,8 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
                      period(), selected_node())
     })
 
+    # The title is the takeaway ("next to end: ..."), not a label, so the chart
+    # answers a question before anyone reads the axes.
     output$timeline_title <- renderUI({
       d <- timeline_data()
       nxt <- projects_eff() |>
@@ -95,6 +104,8 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
     output$timeline <- plotly::renderPlotly({
       d <- timeline_data()
       validate(need(nrow(d) > 0, "No dated projects match the selected groups and period."))
+      # Plotly has no Gantt chart: draw horizontal bars that start at start_date
+      # (base) and are as long as the project, in milliseconds on a date axis.
       day_ms <- 86400000
       d <- d |>
         dplyr::mutate(

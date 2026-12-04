@@ -1,40 +1,190 @@
-# R3 ReE Research Network Dashboard
+# R3 ReE Research Network
 
-R Shiny dashboard for a fictional research department, modelled as a graph of
-people, groups, skills, projects, companies and contacts.
-Data description: `data/` (source of truth: `data/seed.json`).
+An R Shiny dashboard that turns a research department's informal network
+knowledge — who worked on what, with which partners, with which skills — into a
+graph you can explore, check and trust.
 
-## Setup
+## Why this app
 
-```r
-install.packages("renv")
-renv::restore()
-```
+When a new call for proposals opens, the same questions come back, and today
+they are answered by asking around:
 
-## Run
+1. *Who in our department has done something with X, and which companies did we
+   work with on it?*
+2. *Which partners do we already know in the energy sector, and through which
+   projects?*
+3. *Who is the right colleague to ask about explainable AI in healthcare?*
 
-```r
-shiny::runApp()   # builds db/app.sqlite from data/seed.json on first start
-```
+The app answers them from data. It stores projects, employees, research groups,
+skills, external contacts and companies as a **graph**: everything you can click
+is a node, and every relation (works on, funds, participates in, member of, has
+skill) is an edge that carries its own numbers — budget, role, percentage,
+skill level.
 
-Delete `db/app.sqlite` (or call `import_seed(con, overwrite = TRUE)`) to rebuild.
+A second goal is **trust**. The dataset's stored project status is out of date
+for 7 of the 10 projects (a project marked *running* that ended a year ago).
+The app never shows a stored value blindly: it derives the real status from the
+dates and flags every record that needs correcting.
 
-## Test
+## What the app shows, and why
+
+| Tab | What you see | Why it is there |
+|---|---|---|
+| **Overview** | One-sentence headline (idle staff, records to correct), KPI cards, budget and approved applications per year, partners with no running project, Excel export | The state of the department at a glance, and the partners that are going cold |
+| **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners, people & skills). Click a node for its details; double-click for its neighbourhood (ego view) | Questions 1 and 2: who worked with whom and through which project. Filter on research group SET to see the energy partners |
+| **Network** · Key contacts | External contacts that take part in several projects | The partners worth keeping warm |
+| **Network** · Shortest path | The chain of people, projects and contacts between two people, by fewest steps, shared projects only, or closest ties | “Who can introduce me to …?” — our definition of network distance |
+| **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date | Shows the network as something that changes, not a snapshot |
+| **Projects** · Timeline | Dated projects per research group, coloured by real status | When things run and overlap |
+| **Projects** · Budget split | Budget per research group, stacked by project | Budget lives on the funding edges, so a project funded by two groups is split correctly |
+| **Projects** · Status check | Every project whose stored status contradicts its dates, with the reason | The trust goal: what to correct in the source data |
+| **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person by skill similarity | Question 3 in its people form: who knows the same things |
+| **People** · Rare skills / Skills in use | Skills held by few people; skills on running projects per group | Where knowledge is fragile |
+| **People** · Suggested collaborations | Pairs who never worked together but share skills and colleagues, with a backtest | A transparent recommendation instead of a black-box model |
+| **People** · Free staff | Who is free now or within a few months | Who can staff a new proposal |
+
+The sidebar filters (reference date, research group, project status, period)
+apply to every tab, and only the filters that act on the current tab are shown.
+Colours are the same everywhere (Okabe–Ito, readable for colour-blind users):
+one colour per research group, one per project status.
+
+How the inputs, calculations and outputs connect is drawn in
+[`docs/app_diagram.mmd`](docs/app_diagram.mmd) (Mermaid). Each output in the
+diagram is tagged with the question it answers (Q1–Q11).
+
+## How to run
+
+### Requirements
+
+- **R 4.6.2** — <https://cran.r-project.org>
+- **Rtools 4.6** (Windows only) — a few packages are built from source
+- **RStudio** (recommended) — <https://posit.co/download/rstudio-desktop/>
+- The dataset **`seed.json`** (see [Data](#data))
+
+All R packages and their exact versions are pinned in `renv.lock` (shiny,
+bslib, visNetwork, plotly, DT, r2d3, igraph, RSQLite, dplyr, writexl, testthat,
+…). You do not install them one by one.
+
+### Steps
+
+1. Clone the repository and copy `seed.json` into the `data/` folder:
+   `data/seed.json`.
+2. Open `Organisational-dashboard-R3.Rproj` in RStudio. renv activates itself
+   through `.Rprofile`.
+3. In the R console, install the packages (first time only, takes a few
+   minutes):
+   ```r
+   renv::restore()
+   ```
+4. Start the app:
+   ```r
+   shiny::runApp()
+   ```
+   On the first start the app builds the database `db/app.sqlite` from
+   `data/seed.json`. Later starts read the database directly.
+
+To rebuild the database from the JSON (for example after replacing
+`seed.json`), delete `db/app.sqlite` and start the app again.
+
+### Tests
 
 ```r
 testthat::test_dir("tests/testthat")
 ```
 
-## Layout
+The tests cover the import (including rollback on invalid data and an
+export → import round trip), the business rules, all derived values and
+insight calculations, and the server logic of the tabs. They need
+`data/seed.json`.
+
+## Data
+
+### Source
+
+The data is the fictional seed dataset of the course assignment (*Research CRM
+Network Graph*, UCLL): `seed.json`, available on Toledo with the assignment.
+**It is not included in this repository**, as the course asks. Every person,
+company and project in it is invented.
+
+It holds 3 research groups, 20 employees, 16 skills, 10 projects, 6 companies
+with 8 departments, 15 external contacts and about 150 relations.
+
+### From JSON to dashboard
+
+1. **Read** — `import_seed()` (`R/db.R`) parses `seed.json`. Records refer to
+   each other by natural key (email, project acronym, group abbreviation,
+   company name, skill name), never by an id.
+2. **Clean** — skill names are trimmed and case-folded, so `Python` and
+   ` python ` are the same skill; an unknown skill name creates a new skill. A
+   company without departments gets one called `General`.
+3. **Store** — everything goes into a **SQLite** database, `db/app.sqlite`: one
+   table per node type and one per edge type. The schema enforces the
+   enumerations (status, roles, levels, company types), percentages between 0
+   and 100, budgets ≥ 0, and the delete rules (deleting a node deletes its
+   edges; deleting a company that still has departments is refused).
+4. **Validate** — `validate_data()` (`R/validate.R`) checks the business rules:
+   at most one responsible person per project, end date after start date,
+   approval not before application (errors), and more than 100 % group
+   membership (a warning). The whole import runs in one transaction: one error
+   and nothing is stored.
+5. **Read back** — `read_all()` (`R/read.R`) returns one clean table per node
+   and edge type, with real dates and ordered skill levels. The app reads the
+   database once at start-up.
+6. **Derive** — `projects_eff()` (`R/derive.R`) adds the values that are never
+   stored: total budget (sum of the funding edges), duration in months, the
+   *effective status* from the dates and the reference date, and a mismatch
+   flag with its reason. `build_graph()` turns the tables into one node table
+   and one edge table for the network; `filter_graph()` applies the sidebar
+   filters.
+7. **Analyse** — `R/insights.R` computes what the tabs show: skill similarity,
+   stand-ins, rare skills, key contacts, free staff, shortest paths,
+   the what-if simulation, partner runway and collaboration suggestions.
+
+`export_seed()` writes the database back in exactly the `seed.json` format.
+
+## Decisions
+
+- **Effective status instead of stored status.** The status filter and all
+  charts use the status derived from the dates; the stored status is shown
+  next to it in the Status check.
+- **No trained model.** With 20 employees and no labelled examples there is
+  nothing to train on. Similarity is a weighted cosine similarity on skill
+  levels (basic 1 … expert 4, rare skills weigh more); network distance is a
+  shortest path with explicit edge costs (a shared project costs 1, a shared
+  group 2, a shared skill 3). Both are explainable: the app shows the shared
+  skills and the actual path. The collaboration suggestions are backtested on
+  the projects before 2024.
+- **SQLite** — a local, single-file database is all a single-user app at this
+  scale needs, and edges are ordinary tables with their own attributes.
+- **visNetwork** for the graph — click, double-click, hover and zoom out of the
+  box, and highlights can be updated without redrawing. igraph does the graph
+  calculations (shortest path, communities).
+- **Differences from the assignment brief** — the app starts with
+  `shiny::runApp()` instead of `docker compose up`; JSON import and export exist
+  as functions (`import_seed()`, `export_seed()`) but not yet as buttons in the
+  app, and there are no edit forms; semantic search and the grounded chat
+  (optional in the brief) are not built.
+
+## Project layout
 
 | Path | Purpose |
 |---|---|
-| `app.R` | UI + server, loads data once |
-| `R/db.R` | schema, `db_connect()`, `import_seed()`, `export_seed()` |
-| `R/read.R` | `read_*()` tibbles, `read_all()` |
-| `R/derive.R` | `projects_eff()`, `build_graph()`, `filter_graph()`, `group_percentage_total()` |
-| `R/validate.R` | `validate_data()` -> `list(errors, warnings)` |
-| `R/insights.R` | who could step in, leave impact, rare skills, key contacts, free staff, what-if, partners |
-| `R/theme.R` | the one palette used on every tab |
-| `R/mod_*.R` | one Shiny module per tab: Overview (`mod_kpis`), Network, Projects, People |
-| `www/arc_diagram.js` | D3 arc diagram (via `r2d3`) |
+| `app.R` | Loads the data once, builds the page (navbar, sidebar) and wires the tabs |
+| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()` |
+| `R/read.R` | `read_*()` functions: one clean table per node and edge type |
+| `R/validate.R` | Business-rule checks, `validate_data()` |
+| `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `node_details()` |
+| `R/insights.R` | The calculations behind every tab |
+| `R/theme.R` | The one colour palette and chart style used on every tab |
+| `R/mod_kpis.R` | Overview tab |
+| `R/mod_network.R` | Network tab |
+| `R/mod_projects.R` | Projects tab |
+| `R/mod_people.R` | People tab |
+| `www/arc_diagram.js` | D3 arc diagram used on the People tab (through r2d3) |
+| `tests/testthat/` | Unit and server tests |
+| `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
+| `docs/Asking_right_questions.pdf` | Our analysis questions (Q1–Q11) |
+| `data/build_csv.py` | Course script that flattens `seed.json` into CSVs (not used by the app) |
+
+Each tab is a Shiny *module*: the UI and server code of one tab live together in
+one `R/mod_*.R` file, so a tab can be changed without touching the others.

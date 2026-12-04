@@ -8,9 +8,17 @@ library(visNetwork)
 
 for (f in list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE)) source(f)
 
-# Load data once, outside `server`.
+# Load data once, outside `server`. On the first start the SQLite database is
+# built from data/seed.json, which is not in the repository (see README, "Data").
+seed_path <- here::here("data", "seed.json")
 con <- db_connect()
-if (!db_has_data(con)) import_seed(con)
+if (!db_has_data(con)) {
+  if (!file.exists(seed_path)) {
+    stop("data/seed.json is missing. Copy the course dataset (seed.json) into the ",
+         "data/ folder and start the app again. See README, section 'Data'.", call. = FALSE)
+  }
+  import_seed(con, seed_path)
+}
 tables <- read_all(con)
 DBI::dbDisconnect(con)
 
