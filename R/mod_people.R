@@ -1,7 +1,6 @@
 # People & skills tab.
 # Built: leave_impact()/stand_ins() -> who could step in, collab_arcs() -> arc
-# diagram, skill_coverage() -> skill_matrix (Q5), free_staff() -> free_staff (Q8),
-# skill_use() -> skill_heatmap (Q10), suggest_collaborations() -> suggestions.
+# diagram, skill_coverage() -> skill_matrix (Q5), skill_use() -> skill_heatmap (Q10).
 
 mod_people_ui <- function(id, categories, people) {
   ns <- NS(id)
@@ -33,34 +32,21 @@ mod_people_ui <- function(id, categories, people) {
         "Similarity compares skill levels, weighting rare skills more. It is a recommendation, ",
         "not a prediction: with 20 people there is nothing to train a model on.")
     ),
+    # One skills view instead of two: where knowledge is fragile (left) and where
+    # it is used right now (right), with one shared category filter.
     nav_panel(
-      "Rare skills",
+      "Skills",
       layout_columns(
         fill = FALSE, col_widths = c(4, 4, 4),
         selectInput(ns("category"), "Skill category", choices = c("All", categories)),
-        sliderInput(ns("max_holders"), "At most … holders", min = 1, max = 5, value = 1, step = 1),
+        sliderInput(ns("max_holders"), "Rare = at most … holders", min = 1, max = 5, value = 1, step = 1),
         selectInput(ns("min_level"), "Best holder at least", choices = SKILL_LEVELS, selected = "expert")
       ),
-      uiOutput(ns("skill_title")),
-      plotly::plotlyOutput(ns("skill_matrix"), height = "320px")
-    ),
-    nav_panel(
-      "Skills in use",
-      selectInput(ns("heat_category"), "Skill category", choices = c("All", categories)),
-      uiOutput(ns("heat_title")),
-      plotly::plotlyOutput(ns("skill_heatmap"), height = "380px")
-    ),
-    nav_panel(
-      "Suggested collaborations",
-      uiOutput(ns("suggest_title")),
-      DT::DTOutput(ns("suggestions")),
-      uiOutput(ns("backtest_note"))
-    ),
-    nav_panel(
-      "Free staff",
-      sliderInput(ns("months"), "Look ahead (months)", min = 1, max = 12, value = 6, step = 1),
-      uiOutput(ns("free_title")),
-      DT::DTOutput(ns("free_staff"))
+      layout_columns(
+        col_widths = c(6, 6),
+        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "340px")),
+        card(uiOutput(ns("heat_title")), plotly::plotlyOutput(ns("skill_heatmap"), height = "340px"))
+      )
     )
   )
 }
@@ -150,7 +136,7 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
 
     # Q10: people on projects running at the reference date, by skill and group.
     skill_use <- reactive({
-      cat <- if (identical(input$heat_category, "All")) NULL else input$heat_category
+      cat <- if (identical(input$category, "All")) NULL else input$category
       skills_on_running(tables, projects_eff(), cat)
     })
 
@@ -177,50 +163,10 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
         clean_layout(xaxis = list(title = ""), yaxis = list(title = ""))
     })
 
-    # Link prediction: pairs who never shared a project but have similar skills and
-    # common colleagues. The backtest says how well that works on past data.
-    suggestions <- reactive(suggest_collaborations(tables, projects_eff(), group() %||% character()))
-    backtest <- reactive(backtest_suggestions(tables, projects_eff()))
-
-    output$suggest_title <- renderUI(action_title("People who have never worked together but probably should"))
-
-    output$suggestions <- DT::renderDT({
-      suggestions() |>
-        dplyr::transmute(Pair = paste(name_a, "+", name_b), Score = round(100 * score),
-                         `Shared skills` = shared_skills, `Colleagues in common` = via) |>
-        utils::head(10) |>
-        DT::datatable(rownames = FALSE, selection = "none", class = "compact stripe",
-                      options = list(dom = "t", paging = FALSE, ordering = FALSE)) |>
-        DT::formatStyle("Score", background = DT::styleColorBar(c(0, 100), "#9ecae1"),
-                        backgroundSize = "100% 80%", backgroundRepeat = "no-repeat",
-                        backgroundPosition = "center")
-    })
-
-    output$backtest_note <- renderUI({
-      b <- backtest()
-      p(class = "text-muted small pt-2", if (is.na(b$auc)) "Not enough history for a backtest." else sprintf(
-        paste("Backtest: using only projects before 2024, a pair that really started working together later",
-              "ranks above a pair that never did in %.0f%% of cases (%d real new pairs vs %d others;",
-              "50%% is chance). With 20 people this is a hint, not a prediction."),
-        100 * b$auc, b$positives, b$negatives))
-    })
-
-    # Employees without an open project in the coming months.
-    free_staff <- reactive({
-      free_staff_table(tables, projects_eff(), group() %||% character(), input$months, ref_date())
-    })
-
-    output$free_title <- renderUI({
-      d <- free_staff()
-      action_title(sprintf("%d people have no running project within %d months", nrow(d), input$months))
-    })
-
-    # Q8
-    output$free_staff <- DT::renderDT({
-      free_staff() |>
-        dplyr::transmute(Name = name, Group = group, Availability = when) |>
-        DT::datatable(rownames = FALSE, selection = "none", options = list(dom = "t", paging = FALSE))
-    })
+    # (Suggested collaborations and Free staff were separate views; they were cut
+    # to keep the dashboard focused. Who is free now is shown in the stand-ins
+    # table and in the Start tab's search. The calculations, suggest_collaborations(),
+    # backtest_suggestions() and free_staff_table() in R/insights.R, stay tested.)
 
     # Clicking a person makes them the leaver and the shared selection.
     observeEvent(input$arc_click, {

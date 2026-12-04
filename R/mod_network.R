@@ -1,7 +1,7 @@
 # Network tab.
 # Graph (Q2): click a node -> details panel (writes selected_node); double-click ->
 # ego view (that node + direct neighbours).
-# Key contacts (Q1): key_contacts() -> contacts_table.
+# (Key contacts, Q1, moved to the Overview tab.)
 # What if a project ends (Q7): sim_result() -> sim_network.
 # Shortest path (Q9): shortest_path() -> path_steps, path_network.
 # Network model: network_communities() can colour people by detected community.
@@ -59,26 +59,25 @@ mod_network_ui <- function(id, projects, people) {
       layout_columns(
         col_widths = c(9, 3),
         div(
-          div(class = "d-flex justify-content-between align-items-center",
+          div(class = "net-controls d-flex flex-wrap justify-content-between align-items-center gap-2",
               radioButtons(ns("view"), NULL, choices = names(NODE_PRESETS), inline = TRUE),
-              radioButtons(ns("colour_by"), NULL, inline = TRUE,
-                           choices = c("Colour people by group" = "group",
-                                       "Colour people by detected community" = "community")),
-              actionButton(ns("reset_ego"), "Show whole network", class = "btn-sm")),
+              div(class = "d-flex align-items-center gap-3",
+                  checkboxInput(ns("by_community"), "Colour people by detected community", FALSE),
+                  actionButton(ns("reset_ego"), "Show whole network", class = "btn-sm"))),
           div(class = "text-muted small", textOutput(ns("view_label"), inline = TRUE)),
-          visNetwork::visNetworkOutput(ns("network"), height = "calc(100vh - 360px)"),
-          div(class = "small text-muted pt-2",
-              "Colour: research group or detected community (people), status (projects). ",
-              "Shape: ● person, contact ◆ group ■ project ★ company ▲ skill.")
+          visNetwork::visNetworkOutput(ns("network"), height = "calc(100vh - 380px)"),
+          # A real legend: the same colours as every other tab (R/theme.R).
+          div(class = "legend-row pt-2",
+              tags$b("Groups"),
+              purrr::imap(GROUP_COLOURS, \(col, g) legend_chip(col, g)),
+              tags$b("Projects"),
+              purrr::map(c("running", "approved", "submitted", "finished"),
+                         \(s) legend_chip(STATUS_COLOURS[[s]], s)),
+              tags$b("Shapes"),
+              span("● person · ◆ group · ■ project · ★ company · ▲ skill · dashed line = not (yet) approved"))
         ),
         card(card_header("Details"), uiOutput(ns("ego_panel")))
       )
-    ),
-    nav_panel(
-      "Key contacts",
-      sliderInput(ns("min_projects"), "Contacts in at least … projects", min = 1, max = 4, value = 2, step = 1),
-      uiOutput(ns("contacts_title")),
-      DT::DTOutput(ns("contacts_table"))
     ),
     nav_panel(
       "Shortest path",
@@ -125,9 +124,21 @@ mod_network_ui <- function(id, projects, people) {
 #' @param selected_node reactiveVal shared by all tabs: a click in the graph or a
 #'   row in the contacts table writes it; the graph highlights whatever it holds.
 #' @param ref_date Reactive reference date.
-mod_network_server <- function(id, tables, projects_eff, filtered_graph, selected_node, ref_date) {
+#' @param nav_request reactiveVal from app.R: another tab asks to show a `view`
+#'   preset and/or focus on a `centre` node (e.g. "Show energy partners").
+mod_network_server <- function(id, tables, projects_eff, filtered_graph, selected_node, ref_date,
+                               nav_request = reactiveVal(NULL)) {
   moduleServer(id, function(input, output, session) {
     ego_center <- reactiveVal(NULL)
+
+    # A jump from another tab: set the view preset and the focus node.
+    observeEvent(nav_request(), {
+      r <- nav_request()
+      req(identical(r$tab, "Network"))
+      if (!is.null(r$view)) updateRadioButtons(session, "view", selected = r$view)
+      ego_center(r$centre)
+      if (!is.null(r$centre)) selected_node(r$centre)
+    })
 
     # Who works with whom -> detected communities (unsupervised, Louvain).
     communities <- reactive(network_communities(tables, projects_eff()))
@@ -155,7 +166,7 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
     output$network <- visNetwork::renderVisNetwork({
       g <- ego_graph_r()
       nodes <- style_nodes(g$nodes, projects_eff(), ego_center(),
-                           if (identical(input$colour_by, "community")) communities() else NULL)
+                           if (isTRUE(input$by_community)) communities() else NULL)
       is_budget <- g$edges$type == "funds_group"
       attr_txt <- g$edges$attr
       attr_txt[is_budget] <- paste0("EUR ", formatC(as.numeric(attr_txt[is_budget]),
@@ -224,30 +235,6 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
           tags$li(tags$b(label), " – ", type, if (!is.na(attr)) paste0(" (", attr, ")"))
         }))
       )
-    })
-
-    # ---- Q1: contacts in several projects -------------------------------------
-    key_contacts <- reactive(key_contacts_table(filtered_graph(), input$min_projects))
-
-    output$contacts_title <- renderUI({
-      d <- key_contacts()
-      action_title(sprintf("%d contact%s take part in at least %d project%s", nrow(d),
-                 if (nrow(d) == 1) "" else "s", input$min_projects,
-                 if (input$min_projects == 1) "" else "s"))
-    })
-
-    # Q1
-    output$contacts_table <- DT::renderDT({
-      key_contacts() |>
-        dplyr::transmute(Contact = contact, Company = company, Projects = projects,
-                         `Projects and role` = involvement) |>
-        DT::datatable(selection = "single", rownames = FALSE,
-                      options = list(dom = "t", paging = FALSE, ordering = FALSE))
-    })
-
-    # observeEvent: store contact row -> selected_node
-    observeEvent(input$contacts_table_rows_selected, {
-      selected_node(key_contacts()$id[input$contacts_table_rows_selected])
     })
 
     # ---- Q9: shortest path ----------------------------------------------------

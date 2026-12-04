@@ -47,9 +47,13 @@ test_that("overview outputs render and the report downloads", {
   testServer(
     mod_kpis_server,
     args = list(tables = tables, projects_eff = reactive(pe),
+                filtered_graph = reactive(build_graph(tables, pe)),
                 group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
     {
       session$setInputs(year_range = c(2020L, 2026L))
+      expect_gt(nrow(key_contacts()), 0)
+      expect_true(all(key_contacts()$projects >= 2))
+      expect_true(nchar(output$contacts_table) > 0)
       expect_equal(kpis()$cards$approved, 8)
       expect_true(nchar(output$kpi_years) > 0)
       expect_true(nchar(output$kpi_approved) > 0)

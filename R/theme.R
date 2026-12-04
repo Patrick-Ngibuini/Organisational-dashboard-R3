@@ -86,6 +86,28 @@ app_theme <- function() {
       .hero-num.real { background: #009E73; }
       .hero-sub { margin-top: .6rem; font-size: 1.02rem; color: rgba(255,255,255,.8); }
 
+      /* start tab: the three questions */
+      .start-intro h3 { font-weight: 700; margin: .2rem 0 .3rem; }
+      .start-intro p { color: #6B7280; margin-bottom: 1.1rem; }
+      .question-card { background: #fff; border-radius: 14px; padding: 1.1rem 1.2rem; height: 100%;
+        box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.06);
+        display: flex; flex-direction: column; gap: .6rem; }
+      .question-num { width: 2rem; height: 2rem; border-radius: 50%; background: #0072B2; color: #fff;
+        font-weight: 700; display: flex; align-items: center; justify-content: center; }
+      .question-text { font-size: 1.02rem; font-weight: 600; line-height: 1.35; margin: 0; flex: 1; }
+      .question-card .btn { align-self: flex-start; }
+      .section-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #6B7280;
+        font-weight: 600; margin: .3rem 0 .6rem; }
+      .status-chip { font-size: .7rem; padding: .05rem .45rem; border-radius: 8px; color: #1F2A44; }
+
+      /* network controls on one line: drop the inputs' default bottom margin */
+      .net-controls .form-group, .net-controls .shiny-input-container, .net-controls .checkbox {
+        margin-bottom: 0 !important; margin-top: 0 !important; }
+
+      /* network legend */
+      .legend-row { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; font-size: .82rem; color: #4B5563; }
+      .legend-row b { font-weight: 600; color: #1F2A44; margin-right: .2rem; }
+
       /* value boxes */
       .bslib-value-box .value-box-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
       .bslib-value-box .value-box-value { font-size: 2rem; font-weight: 700; }

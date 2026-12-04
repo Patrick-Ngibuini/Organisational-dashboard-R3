@@ -1,5 +1,6 @@
 # Overview tab (KPIs & export): the headline, three KPIs for the chosen groups and
-# years, budget and approved applications per year, partners going cold, Excel export.
+# years, budget and approved applications per year, key contacts and partners
+# going cold, Excel export.
 # Built: headline_stats() -> headline, kpis() -> kpi_cards, kpi_years,
 # kpi_approved, download_report (Q11), partner_runway() -> partner_table.
 #
@@ -36,9 +37,11 @@ mod_kpis_ui <- function(id, years) {
     ),
     p(class = "text-muted small",
       "A project funded by two research groups counts for both in the charts."),
-    card(
-      card_header("Partners with no running project"),
-      DT::DTOutput(ns("partner_table"))
+    # Partners: who to keep warm, and who is going cold.
+    layout_columns(
+      col_widths = c(6, 6),
+      card(card_header("Key contacts: in two or more projects"), DT::DTOutput(ns("contacts_table"))),
+      card(card_header("Partners with no running project"), DT::DTOutput(ns("partner_table")))
     )
   )
 }
@@ -46,9 +49,11 @@ mod_kpis_ui <- function(id, years) {
 #' Overview tab, server
 #' @param tables Named list of all node and edge tables, from [read_all()].
 #' @param projects_eff Reactive: projects with effective status and budget.
+#' @param filtered_graph Reactive: the graph with the sidebar filters applied
+#'   (for the key contacts).
 #' @param group Reactive: research groups chosen in the sidebar.
 #' @param ref_date Reactive: the sidebar's reference date ("today").
-mod_kpis_server <- function(id, tables, projects_eff, group, ref_date) {
+mod_kpis_server <- function(id, tables, projects_eff, filtered_graph, group, ref_date) {
   moduleServer(id, function(input, output, session) {
     # Numbers behind the headline: stored vs real status, idle staff.
     headline <- reactive(headline_stats(tables, projects_eff()))
@@ -76,7 +81,7 @@ mod_kpis_server <- function(id, tables, projects_eff, group, ref_date) {
       k <- kpis()$cards
       layout_columns(
         fill = FALSE, col_widths = c(4, 4, 4),
-        kpi_card("Budget (EUR, excl. rejected)", formatC(k$budget, format = "d", big.mark = ","), "cash-coin"),
+        kpi_card("Budget (EUR, excl. rejected)", formatC(k$budget, format = "d", big.mark = ","), "currency-euro"),
         kpi_card("Approved applications", k$approved, "check2-circle"),
         kpi_card("External contacts", k$contacts, "people")
       )
@@ -108,6 +113,16 @@ mod_kpis_server <- function(id, tables, projects_eff, group, ref_date) {
                      yaxis = list(title = "Applications", dtick = 1),
                      margin = list(l = 10, r = 10, t = 10, b = 50),
                      legend = list(orientation = "h", y = -0.25))
+    })
+
+    # Q1: external contacts in at least two projects, most involved first.
+    key_contacts <- reactive(key_contacts_table(filtered_graph(), min_projects = 2))
+
+    output$contacts_table <- DT::renderDT({
+      key_contacts() |>
+        dplyr::transmute(Contact = contact, Company = company, Projects = involvement) |>
+        DT::datatable(rownames = FALSE, selection = "none", class = "compact",
+                      options = list(dom = "t", paging = FALSE, ordering = FALSE))
     })
 
     # Partners where no project is running now, coldest first.
