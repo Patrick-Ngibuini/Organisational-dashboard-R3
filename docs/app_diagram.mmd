@@ -18,6 +18,7 @@ flowchart LR
     I_simp(["input$sim_project"])
     I_send(["input$sim_end"])
     I_sim(["input$simulate"])
+    I_mon(["input$months"])
     I_lv(["input$leaver"])
     I_pa(["input$person_a"])
     I_pb(["input$person_b"])
@@ -57,6 +58,7 @@ flowchart LR
     R_sk("skill_coverage()")
     R_bud("budget_split()")
     R_sim("sim_result() · eventReactive")
+    R_free("availability()")
     R_path("shortest_path() · eventReactive")
     R_use("skill_use()")
     R_split("skill_split()")
@@ -81,6 +83,8 @@ flowchart LR
     P_sk["output$skill_matrix · Q5"]
     P_bud["output$budget_bar · Q6"]
     P_sim["output$sim_network · Q7"]
+    P_free["output$free_staff · Q8"]
+    P_fchart["output$free_chart · Q8"]
     P_path["output$path_steps · Q9"]
     P_pnet["output$path_network · Q9"]
     P_use["output$skill_heatmap · Q10"]
@@ -184,7 +188,14 @@ flowchart LR
   I_send --> R_sim
   R_sim --> P_sim
 
-  %% Q8 staff available: shown as "free now" in the search and the stand-ins
+  %% Q8 staff available: forecast on People > Free staff ("free now" also in the search and the stand-ins)
+  D_seed --> R_free
+  R_eff --> R_free
+  I_grp --> R_free
+  I_mon --> R_free
+  I_ref --> R_free
+  R_free --> P_free
+  R_free --> P_fchart
 
   %% Q9 shortest path
   I_find -.->|trigger| R_path
@@ -255,13 +266,13 @@ flowchart LR
   classDef observer fill:#ede9fe,stroke:#6d28d9,color:#111
   classDef state fill:#fce7f3,stroke:#be185d,color:#111
   classDef output fill:#ffffff,stroke:#111,color:#111
-  class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_lv,I_pa,I_pb,I_mode,I_find,I_yr widget
+  class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr widget
   class E_ask,E_show,E_net,E_pr,E_ck,E_arc event
   class D_seed data
-  class R_eff,R_fg,R_search,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_path,R_use,R_split,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_comm conductor
+  class R_eff,R_fg,R_search,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_split,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_comm conductor
   class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_hl,O_lv,O_simp observer
   class S_sel,S_nav state
-  class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_head,P_part,P_lh,P_stand,P_arcs output
+  class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_fchart,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_head,P_part,P_lh,P_stand,P_arcs output
   style UI_IN fill:#fdf4ff,stroke:#d946ef
   style SERVER fill:#f0fdfa,stroke:#14b8a6
   style UI_OUT fill:#fff7ed,stroke:#f97316

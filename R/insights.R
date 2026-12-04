@@ -185,38 +185,105 @@ key_contacts_table <- function(graph, min_projects = 2) {
 
 # ---- capacity (Q8) ----------------------------------------------------------
 
-#' Employees who are free, or become free within a number of months
+AVAILABILITY <- c("free now", "free in window", "busy")
+
+#' Last day of the look-ahead window
 #'
-#' Based on the planned end dates of running and approved projects.
+#' @param ref_date Reference date.
+#' @param months Window length in months.
+#' @return The date `months` calendar months after `ref_date`.
+window_end <- function(ref_date, months) {
+  as.Date(ref_date) %m+% base::months(months)
+}
+
+#' When each employee of some research groups runs out of project work
+#'
+#' A forecast from the planned dates of running and approved projects: no new
+#' projects and no submitted applications. Someone counts for every group they
+#' belong to, whatever their share. A project that starts after the window
+#' does not make someone busy in it; it is listed as `next_project`.
 #'
 #' @param tables Named list from [read_all()].
 #' @param projects_eff Result of [projects_eff()].
 #' @param group Research groups; `NULL` means all.
 #' @param months Look this many months ahead of `ref_date`.
 #' @param ref_date Reference date.
-#' @return `name`, `group`, `busy_until` (end of the last open project, `NA`
-#'   when free now) and `when` ("free now" or "free from <date>"), for people
-#'   with no open project after the window.
-free_staff_table <- function(tables, projects_eff, group = NULL, months = 6, ref_date = Sys.Date()) {
+#' @return One row per active employee in the groups: `email`, `name`,
+#'   `groups` (e.g. "HCD 70%, SET 30%"), `busy_until` (end of the last project
+#'   that starts within the window, `NA` when there is none), `free_from`,
+#'   `projects` (those projects with their end dates), `next_project`, `status`
+#'   (factor: "free now", "free in window" or "busy") and `when` (a short
+#'   label). Sorted by `free_from`, then name.
+staff_availability <- function(tables, projects_eff, group = NULL, months = 6, ref_date = Sys.Date()) {
   keep_group <- group
-  horizon <- as.Date(ref_date) %m+% base::months(months)
-  open_end <- tables$works_on |>
+  ref_date <- as.Date(ref_date)
+  horizon <- window_end(ref_date, months)
+
+  in_groups <- tables$member_of$employee[is.null(keep_group) |
+                                           tables$member_of$research_group %in% keep_group]
+  shares <- tables$member_of |>
+    dplyr::arrange(employee, dplyr::desc(percentage), research_group) |>
+    dplyr::summarise(groups = paste0(research_group, " ", percentage, "%", collapse = ", "),
+                     .by = employee)
+
+  work <- tables$works_on |>
     dplyr::inner_join(projects_eff, by = c("project" = "acronym")) |>
-    dplyr::filter(eff_status %in% c("running", "approved")) |>
-    dplyr::summarise(busy_until = max(end_date, na.rm = TRUE), .by = employee)
+    dplyr::filter(eff_status %in% c("running", "approved"),
+                  !is.na(start_date), !is.na(end_date))
+  busy <- work |>
+    dplyr::filter(start_date <= horizon) |>
+    dplyr::arrange(end_date) |>
+    dplyr::summarise(busy_until = max(end_date),
+                     projects = paste(project, "to", end_date, collapse = ", "),
+                     .by = employee)
+  upcoming <- work |>
+    dplyr::filter(start_date > horizon) |>
+    dplyr::slice_min(start_date, by = employee, n = 1, with_ties = FALSE) |>
+    dplyr::transmute(employee, next_project = paste(project, "from", start_date))
 
   tables$employee |>
-    dplyr::filter(active) |>
-    dplyr::left_join(primary_group_of(tables$member_of), by = c("email" = "employee")) |>
-    dplyr::left_join(open_end, by = c("email" = "employee")) |>
-    dplyr::filter(is.null(keep_group) | group %in% keep_group,
-                  is.na(busy_until) | busy_until <= horizon) |>
+    dplyr::filter(active, email %in% in_groups | is.null(keep_group)) |>
+    dplyr::left_join(shares, by = c("email" = "employee")) |>
+    dplyr::left_join(busy, by = c("email" = "employee")) |>
+    dplyr::left_join(upcoming, by = c("email" = "employee")) |>
     dplyr::transmute(
-      name = paste(first_name, last_name), group, busy_until,
-      when = ifelse(is.na(busy_until) | busy_until <= as.Date(ref_date), "free now",
-                    paste("free from", busy_until))
+      email, name = paste(first_name, last_name), groups, busy_until,
+      free_from = dplyr::coalesce(busy_until + 1, ref_date),
+      projects, next_project,
+      status = factor(dplyr::case_when(is.na(busy_until) ~ "free now",
+                                       free_from <= horizon ~ "free in window",
+                                       TRUE ~ "busy"), levels = AVAILABILITY),
+      when = dplyr::case_when(status == "free now" ~ "free now",
+                              status == "free in window" ~ paste("free from", free_from),
+                              TRUE ~ paste("busy until", busy_until))
     ) |>
-    dplyr::arrange(!is.na(busy_until), busy_until, name)
+    dplyr::arrange(free_from, name)
+}
+
+#' Employees who are free, or become free within a number of months (Q8)
+#'
+#' The rows of [staff_availability()] that are not busy at the end of the window.
+#'
+#' @inheritParams staff_availability
+#' @return Same columns as [staff_availability()].
+free_staff_table <- function(tables, projects_eff, group = NULL, months = 6, ref_date = Sys.Date()) {
+  staff_availability(tables, projects_eff, group, months, ref_date) |>
+    dplyr::filter(status != "busy")
+}
+
+#' Action title for the free staff view (Q8)
+#'
+#' @param d Result of [staff_availability()].
+#' @param end Last day of the window, from [window_end()].
+#' @param who Words for the staff counted, e.g. "SET" (empty for everyone).
+#' @return A sentence such as "By 2026-03-01, 8 of 9 SET staff will have no
+#'   running project (none already free)".
+availability_headline <- function(d, end, who = "") {
+  if (nrow(d) == 0) return("No active staff in the selected research groups")
+  n_now <- sum(d$status == "free now")
+  sprintf("By %s, %d of %d %s will have no running project (%s already free)",
+          end, sum(d$status != "busy"), nrow(d), trimws(paste(who, "staff")),
+          if (n_now == 0) "none" else n_now)
 }
 
 # ---- what if a project ends (Q7) -------------------------------------------

@@ -68,8 +68,44 @@ test_that("free_staff_table follows planned end dates", {
   expect_gte(nrow(later), nrow(now))
   expect_true("Hanne Goossens" %in% later$name)          # leads SENIORLINK, ends 2027-03-31
   expect_false("Hanne Goossens" %in% now$name)
-  expect_equal(unique(free_staff_table(tables, pe, "SET", 6, ref)$group), "SET")
+  expect_true(all(grepl("SET", free_staff_table(tables, pe, "SET", 6, ref)$groups)))
   expect_equal(nrow(free_staff_table(tables, pe, character(), 6, ref)), 0)
+})
+
+test_that("Q8 acceptance: SET staff whose projects all end within 6 months", {
+  ref <- as.Date("2025-09-01")
+  pe <- projects_eff(tables$project, tables$funds_group, ref)
+  a <- staff_availability(tables, pe, "SET", 6, ref)
+  # anyone with a share in SET counts, also Charlotte (40%), Karen (30%) and Quinten (33%)
+  expect_setequal(a$name, c("Charlotte De Wit", "Karen Smets", "Lars Hendrickx", "Marie Lambrechts",
+                            "Niels Van den Berghe", "Olivia De Coninck", "Pieter Aerts", "Quinten Dries"))
+  expect_true(all(a$status == "free in window"))
+  expect_equal(a$free_from[a$name == "Lars Hendrickx"], as.Date("2026-03-01"))   # WARMWIJK ends 2026-02-28
+  expect_equal(a$free_from[a$name == "Pieter Aerts"], as.Date("2026-03-01"))     # last of SENSEHOME and WARMWIJK
+  expect_equal(a$free_from[a$name == "Marie Lambrechts"], as.Date("2026-01-01"))  # SENSEHOME ends 2025-12-31
+  expect_equal(a$groups[a$name == "Karen Smets"], "HCD 70%, SET 30%")
+  expect_equal(availability_headline(a, window_end(ref, 6), "SET"),
+               "By 2026-03-01, 8 of 8 SET staff will have no running project (none already free)")
+
+  # one month less and the WARMWIJK team is still busy at the end of the window
+  b <- staff_availability(tables, pe, "SET", 5, ref)
+  expect_setequal(b$name[b$status == "busy"],
+                  c("Karen Smets", "Lars Hendrickx", "Niels Van den Berghe", "Pieter Aerts"))
+  expect_equal(nrow(free_staff_table(tables, pe, "SET", 5, ref)), 4)
+})
+
+test_that("a project that starts after the window does not make someone busy in it", {
+  ref <- as.Date("2025-06-01")
+  pe <- projects_eff(tables$project, tables$funds_group, ref)
+  a <- staff_availability(tables, pe, "HCD", 3, ref)  # window ends 2025-09-01
+  hanne <- a[a$name == "Hanne Goossens", ]
+  expect_equal(as.character(hanne$status), "free now")
+  expect_equal(hanne$next_project, "SENIORLINK from 2025-10-01")
+  expect_equal(as.character(a$status[a$name == "Femke Jacobs"]), "free in window")  # CITYPULSE ends 2025-07-31
+  expect_equal(as.character(a$status[a$name == "Quinten Dries"]), "busy")           # FRESHCAST ends 2025-09-30
+  expect_equal(as.character(a$status[a$name == "Ilse Mertens"]), "busy")            # XAICARE runs to 2026-08
+  expect_match(availability_headline(a, window_end(ref, 3), "HCD"), "4 of 8 HCD staff .*\\(3 already free\\)")
+  expect_equal(availability_headline(a[0, ], window_end(ref, 3)), "No active staff in the selected research groups")
 })
 
 test_that("simulate_project_end shows which partners lose their link", {

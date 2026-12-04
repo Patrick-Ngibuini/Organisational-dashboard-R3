@@ -45,6 +45,30 @@ test_that("the rare skills title counts skills and holders in plain English", {
   )
 })
 
+test_that("the free staff view answers Q8 for the groups in the sidebar", {
+  ref <- as.Date("2025-09-01")
+  pe <- projects_eff(tables$project, tables$funds_group, ref)
+  grp <- reactiveVal("SET")
+  testServer(
+    mod_people_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = grp, ref_date = reactive(ref)),
+    {
+      session$setInputs(leaver = "bram.wouters@example.org", months = 6)
+      title <- \() as.character(output$free_title$html)
+      expect_match(title(), "By 2026-03-01, 8 of 8 SET staff will have no running project")
+      expect_equal(nrow(free_staff()), 8)
+      expect_true(nchar(output$free_chart) > 0)
+      expect_true(nchar(output$free_staff) > 0)
+      session$setInputs(months = 5)
+      expect_match(title(), "4 of 8 SET staff")
+      grp(c("DSAI", "HCD", "SET"))
+      session$flushReact()
+      expect_match(title(), "of 19 staff")
+    }
+  )
+})
+
 test_that("skills in use share the category filter with rare skills", {
   testServer(
     mod_people_server,
