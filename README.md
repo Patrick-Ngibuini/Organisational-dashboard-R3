@@ -42,7 +42,7 @@ of them, or to go one step deeper. Ten views in five tabs:
 | **Projects** · Budget split | Budget per research group, stacked by project | Budget lives on the funding edges, so a project funded by two groups is split correctly |
 | **Projects** · Status check | Every project whose stored status contradicts its dates, with the reason | The trust goal: what to correct in the source data |
 | **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person by skill similarity | If someone leaves: which knowledge is lost and who can take over |
-| **People** · Skills | Skills held by few people next to the skills in use on running projects, with one category filter | Where knowledge is fragile, and where it is needed now |
+| **People** · Skills | Skills held by few people (Q5) next to the skills in use on running projects per research group, with the holders who are on no running project (Q10); one category filter | Where knowledge is fragile, where it is needed now, and which expertise sits idle |
 
 After the intermediate presentation we cut three separate views (key contacts,
 free staff, suggested collaborations) to keep the dashboard focused: key contacts

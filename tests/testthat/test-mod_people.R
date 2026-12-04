@@ -54,9 +54,32 @@ test_that("skills in use share the category filter with rare skills", {
       session$setInputs(leaver = "bram.wouters@example.org", category = "All",
                         max_holders = 1, min_level = "expert")
       expect_gt(nrow(skill_use()), 0)
+      expect_equal(nrow(skill_split()), 16)
+      expect_match(as.character(output$heat_title$html), "4 of 16 skills are in use")
       expect_true(nchar(output$skill_heatmap) > 0)
       session$setInputs(category = "energy")
       expect_true(all(skill_use()$skill %in% tables$skill$name[tables$skill$category == "energy"]))
+    }
+  )
+})
+
+test_that("Q10 view follows the reference date, category and sidebar groups", {
+  earlier <- projects_eff(tables$project, tables$funds_group, as.Date("2025-06-01"))
+  groups <- reactiveVal(c("DSAI", "HCD", "SET"))
+  testServer(
+    mod_people_server,
+    args = list(tables = tables, projects_eff = reactive(earlier), selected_node = reactiveVal(NULL),
+                group = groups, ref_date = reactive(as.Date("2025-06-01"))),
+    {
+      session$setInputs(leaver = "bram.wouters@example.org", category = "energy",
+                        max_holders = 1, min_level = "expert")
+      expect_equal(unique(skill_use()$skill), c("Building physics", "Energy monitoring"))
+      expect_match(as.character(output$heat_title$html), "2 of 2 energy skills are in use")
+      expect_true(nchar(output$skill_heatmap) > 0)
+      groups("HCD")
+      session$flushReact()
+      expect_equal(nrow(skill_split()), 0)
+      expect_error(output$skill_heatmap, "Nobody in the selected research groups")
     }
   )
 })

@@ -44,11 +44,15 @@ mod_people_ui <- function(id, categories, people) {
       ),
       layout_columns(
         col_widths = c(6, 6),
-        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "340px"),
+        card(uiOutput(ns("skill_title")), plotly::plotlyOutput(ns("skill_matrix"), height = "420px"),
              p(class = "text-muted small",
                "Holders are active colleagues who have the skill at any level. ",
                "\"Best holder at least\" keeps a skill only when its strongest holder reaches that level.")),
-        card(uiOutput(ns("heat_title")), plotly::plotlyOutput(ns("skill_heatmap"), height = "340px"))
+        card(uiOutput(ns("heat_title")), plotly::plotlyOutput(ns("skill_heatmap"), height = "420px"),
+             p(class = "text-muted small",
+               "In use = held by someone on a project running at the reference date (the data does ",
+               "not say which skills a project needs). Grey bars are holders on no running project. ",
+               "Staff of the groups chosen in the sidebar; someone in several groups counts in each."))
       )
     )
   )
@@ -138,33 +142,52 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
         clean_layout(xaxis = list(title = ""), yaxis = list(title = ""))
     })
 
-    # Q10: people on projects running at the reference date, by skill and group.
+    # Q10: who uses each skill on a running project, per group, and who holds it
+    # but is on no running project.
+    # The category filter is shared with the rare skills card (Q5).
+    skill_category <- reactive(if (identical(input$category, "All")) NULL else input$category)
     skill_use <- reactive({
-      cat <- if (identical(input$category, "All")) NULL else input$category
-      skills_on_running(tables, projects_eff(), cat)
+      skills_on_running(tables, projects_eff(), skill_category(), group() %||% character())
+    })
+    skill_split <- reactive({
+      skill_use_split(tables, projects_eff(), skill_category(), group() %||% character())
     })
 
     output$heat_title <- renderUI({
-      d <- skill_use()
-      action_title(if (nrow(d) == 0) sprintf("No project is running on %s", ref_date())
-         else sprintf("%d skills are in use on projects running on %s",
-                      dplyr::n_distinct(d$skill), ref_date()))
+      action_title(skill_use_headline(skill_split(), ref_date(), skill_category()))
     })
 
-    # Q10
+    # Q10: heatmap of users per skill and group, next to bars of all holders.
     output$skill_heatmap <- plotly::renderPlotly({
-      d <- skill_use()
-      validate(need(nrow(d) > 0, "No project is running on this date. Try an earlier reference date."))
-      groups <- sort(unique(tables$member_of$research_group))
-      full <- tidyr::complete(d, skill, research_group = groups, fill = list(people = 0))
-      plotly::plot_ly(
-        x = factor(full$research_group, levels = groups), y = full$skill, z = full$people,
-        type = "heatmap", xgap = 3, ygap = 3,
-        text = ifelse(full$people > 0, full$who, "nobody"), hoverinfo = "text",
-        colorscale = list(c(0, "#f2f2f2"), c(1, "#08519c")), zmin = 0,
-        colorbar = list(title = "People", tickformat = "d")
+      s <- skill_split()
+      validate(need(nrow(s) > 0, "Nobody in the selected research groups holds a skill in this category."))
+      groups <- sort(group())
+      cells <- tidyr::expand_grid(skill = s$skill, research_group = groups) |>
+        dplyr::left_join(skill_use(), by = c("skill", "research_group")) |>
+        dplyr::mutate(people = dplyr::coalesce(people, 0L),
+                      hover = paste0("<b>", skill, "</b> · ", research_group, "<br>",
+                                     dplyr::coalesce(who, "nobody on a running project")))
+      top_first <- list(categoryorder = "array", categoryarray = rev(s$skill), title = "")
+      heat <- plotly::plot_ly(
+        cells, x = ~factor(research_group, levels = groups), y = ~skill, z = ~people,
+        type = "heatmap", xgap = 3, ygap = 3, showscale = FALSE,
+        colorscale = list(c(0, "#f2f2f2"), c(1, "#08519c")), zmin = 0, zmax = max(1, cells$people),
+        texttemplate = "%{z}", hovertext = ~hover, hoverinfo = "text"
       ) |>
-        clean_layout(xaxis = list(title = ""), yaxis = list(title = ""))
+        plotly::layout(xaxis = list(title = "", side = "top"), yaxis = top_first)
+      bar_hover <- \(who, n, what) paste0(n, " ", what, ifelse(who == "", "", paste0("<br>", who)))
+      bars <- plotly::plot_ly(s, y = ~skill, orientation = "h") |>
+        plotly::add_bars(x = ~in_use, name = "On a running project", marker = list(color = "#08519c"),
+                         hovertext = ~bar_hover(users, in_use, "on a running project"), hoverinfo = "text") |>
+        plotly::add_bars(x = ~idle, name = "On no running project", marker = list(color = NEUTRAL_COLOUR),
+                         hovertext = ~bar_hover(idle_who, idle, "on no running project"), hoverinfo = "text") |>
+        plotly::layout(barmode = "stack", xaxis = list(title = "Holders", side = "top", dtick = 1),
+                       yaxis = top_first)
+      plotly::subplot(heat, bars, shareY = TRUE, widths = c(0.55, 0.45), margin = 0.02, titleX = TRUE) |>
+        clean_layout(showlegend = TRUE, bargap = 0.35,
+                     legend = list(orientation = "h", x = 1, xanchor = "right", y = -0.05,
+                                   traceorder = "normal"),
+                     margin = list(l = 10, r = 10, t = 40, b = 10))
     })
 
     # (Suggested collaborations and Free staff were separate views; they were cut

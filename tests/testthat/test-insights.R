@@ -156,6 +156,47 @@ test_that("skills_on_running counts people on running projects by skill and grou
   expect_gt(nrow(skills_on_running(tables, earlier)), nrow(now))
 })
 
+test_that("Q10 acceptance: energy skills in use on 2025-06-01, per group", {
+  # Given ref date 2025-06-01 and category energy, the view shows Building physics
+  # (Lars, Niels) and Energy monitoring (Lars, Marie, Olivia), from WARMWIJK and
+  # SENSEHOME. Olivia is SET 70 / DSAI 30, so she also counts under DSAI.
+  earlier <- projects_eff(tables$project, tables$funds_group, as.Date("2025-06-01"))
+  d <- skills_on_running(tables, earlier, "energy")
+  expect_equal(d$skill, c("Building physics", "Energy monitoring", "Energy monitoring"))
+  expect_equal(d$research_group, c("SET", "DSAI", "SET"))
+  expect_equal(d$people, c(2, 1, 3))
+  expect_equal(d$who[1], "Lars Hendrickx (WARMWIJK), Niels Van den Berghe (WARMWIJK)")
+  expect_equal(skill_use_headline(skill_use_split(tables, earlier, "energy"), "2025-06-01", "energy"),
+               "On 2025-06-01, 2 of 2 energy skills are in use on running projects; every holder is on one")
+  # Only the groups chosen in the sidebar.
+  expect_equal(skills_on_running(tables, earlier, "energy", "DSAI")$skill, "Energy monitoring")
+  expect_equal(nrow(skills_on_running(tables, earlier, "energy", character())), 0)
+})
+
+test_that("skill_use_split counts every active holder once, used or not", {
+  earlier <- projects_eff(tables$project, tables$funds_group, as.Date("2025-06-01"))
+  s <- skill_use_split(tables, earlier)
+  expect_equal(nrow(s), nrow(tables$skill))
+  expect_equal(s$in_use + s$idle, s$holders)
+  expect_false(is.unsorted(rev(s$in_use)))
+  # Els is the only NLP holder and is on no running project then.
+  nlp <- s[s$skill == "Natural language processing", ]
+  expect_equal(c(nlp$holders, nlp$in_use, nlp$idle_who), c("1", "0", "Els Vermeulen"))
+  # Sam (inactive) holds Energy monitoring but is not counted.
+  expect_equal(s$holders[s$skill == "Energy monitoring"], 3)
+  # Totals match skills_on_running summed over distinct people.
+  expect_equal(sum(s$in_use > 0), dplyr::n_distinct(skills_on_running(tables, earlier)$skill))
+})
+
+test_that("skill_use_headline handles no holders and no running projects", {
+  now <- skill_use_split(tables, pe, "energy")
+  expect_equal(skill_use_headline(now, ref, "energy"),
+               "On 2026-11-29, none of the 2 energy skills is in use: no holder is on a running project")
+  expect_match(skill_use_headline(skill_use_split(tables, pe), ref), "^On 2026-11-29, 4 of 16 skills .*15 holders are")
+  expect_equal(skill_use_headline(skill_use_split(tables, pe, "energy", "HCD"), ref, "energy"),
+               "Nobody in the selected research groups holds energy skills")
+})
+
 test_that("suggest_collaborations only proposes pairs who never shared a project", {
   s <- suggest_collaborations(tables, pe)
   collab <- collab_pairs(tables, pe)

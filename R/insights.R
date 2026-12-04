@@ -442,30 +442,102 @@ shortest_path_steps <- function(graph, from, to, mode = "fewest") {
 }
 
 # ---- skills on running projects (Q10) --------------------------------------
+# Q10 (our wording): which skills of [category] are in use, per research group,
+# on projects running at [reference date], and who holds them but is on no
+# running project? The data does not link projects to the skills they need, so
+# a skill counts as in use when someone who holds it works on a running project.
 
-#' People with a skill who work on projects running at the reference date
+# Running projects per employee at the reference date: `employee`, `projects`.
+running_work <- function(tables, projects_eff) {
+  running <- projects_eff$acronym[projects_eff$eff_status == "running"]
+  tables$works_on |>
+    dplyr::filter(project %in% running) |>
+    dplyr::summarise(projects = paste(sort(unique(project)), collapse = ", "), .by = employee)
+}
+
+# Active holders of the skills in a category, one row per group they belong to.
+skill_holders <- function(tables, category = NULL, group = NULL) {
+  keep_category <- category
+  keep_group <- group
+  skills <- tables$skill |>
+    dplyr::transmute(skill = as.character(name), category = as.character(category))
+  tables$has_skill |>
+    dplyr::mutate(skill = as.character(skill)) |>
+    dplyr::filter(employee %in% tables$employee$email[tables$employee$active]) |>
+    dplyr::inner_join(skills, by = "skill") |>
+    dplyr::filter(is.null(keep_category) | category %in% keep_category) |>
+    dplyr::inner_join(dplyr::select(tables$member_of, employee, research_group),
+                      by = "employee", relationship = "many-to-many") |>
+    dplyr::filter(is.null(keep_group) | research_group %in% keep_group)
+}
+
+#' Skills in use on running projects, per research group (Q10)
+#'
+#' Someone counts for every group they belong to, whatever their share (the
+#' same rule as Q8). Projects are running by their effective status at the
+#' reference date of `projects_eff`.
 #'
 #' @param tables Named list from [read_all()].
 #' @param projects_eff Result of [projects_eff()].
 #' @param category Skill category; `NULL` means all.
-#' @return `skill`, `research_group`, `people` (count) and `who`, for every
-#'   skill and group where at least one person is on a running project.
-skills_on_running <- function(tables, projects_eff, category = NULL) {
-  keep_category <- category
-  running <- projects_eff$acronym[projects_eff$eff_status == "running"]
-  on_running <- unique(tables$works_on$employee[tables$works_on$project %in% running])
-  skills <- tables$skill |> dplyr::mutate(name = as.character(name))
-
-  tables$has_skill |>
-    dplyr::filter(employee %in% on_running) |>
-    dplyr::mutate(skill = as.character(skill)) |>
-    dplyr::inner_join(tables$member_of, by = "employee", relationship = "many-to-many") |>
-    dplyr::left_join(skills, by = c("skill" = "name")) |>
-    dplyr::filter(is.null(keep_category) | category %in% keep_category) |>
+#' @param group Research groups; `NULL` means all.
+#' @return `skill`, `research_group`, `people` (count) and `who` (names with
+#'   their running projects), for every skill and group where at least one
+#'   holder is on a running project.
+skills_on_running <- function(tables, projects_eff, category = NULL, group = NULL) {
+  skill_holders(tables, category, group) |>
+    dplyr::inner_join(running_work(tables, projects_eff), by = "employee") |>
+    dplyr::mutate(name = full_name(tables$employee, employee)) |>
+    dplyr::arrange(name) |>
     dplyr::summarise(people = dplyr::n_distinct(employee),
-                     who = paste(sort(full_name(tables$employee, unique(employee))), collapse = ", "),
+                     who = paste0(name, " (", projects, ")", collapse = ", "),
                      .by = c(skill, research_group)) |>
     dplyr::arrange(skill, research_group)
+}
+
+#' Holders of each skill, split by whether they are on a running project (Q10)
+#'
+#' Supply against use: a skill whose holders are all on no running project is
+#' expertise the organisation has but does not use at the reference date.
+#'
+#' @inheritParams skills_on_running
+#' @return One row per skill held by active staff of the groups: `skill`,
+#'   `category`, `holders`, `in_use` (holders on a running project), `idle`
+#'   (the others), `users` and `idle_who` (names). Most used skills first.
+skill_use_split <- function(tables, projects_eff, category = NULL, group = NULL) {
+  skill_holders(tables, category, group) |>
+    dplyr::distinct(skill, category, employee) |>
+    dplyr::left_join(running_work(tables, projects_eff), by = "employee") |>
+    dplyr::mutate(name = full_name(tables$employee, employee), on_running = !is.na(projects)) |>
+    dplyr::arrange(name) |>
+    dplyr::summarise(holders = dplyr::n(), in_use = sum(on_running),
+                     users = paste(name[on_running], collapse = ", "),
+                     idle_who = paste(name[!on_running], collapse = ", "),
+                     .by = c(skill, category)) |>
+    dplyr::mutate(idle = holders - in_use, .after = in_use) |>
+    dplyr::arrange(dplyr::desc(in_use), dplyr::desc(holders), skill)
+}
+
+#' Action title for the skills in use view (Q10)
+#'
+#' @param split Result of [skill_use_split()].
+#' @param ref_date Reference date.
+#' @param category Skill category shown; `NULL` means all.
+#' @return A sentence such as "On 2025-06-01, 2 of 2 energy skills are in use
+#'   on running projects; every holder is on one".
+skill_use_headline <- function(split, ref_date, category = NULL) {
+  what <- if (is.null(category)) "skills" else paste(category, "skills")
+  if (nrow(split) == 0) return(sprintf("Nobody in the selected research groups holds %s", what))
+  idle <- unique(unlist(strsplit(split$idle_who[split$idle_who != ""], ", ")))
+  used <- sum(split$in_use > 0)
+  if (used == 0) {
+    return(sprintf("On %s, none of the %d %s is in use: no holder is on a running project",
+                   ref_date, nrow(split), what))
+  }
+  sprintf("On %s, %d of %d %s are in use on running projects; %s", ref_date, used, nrow(split), what,
+          if (length(idle) == 0) "every holder is on one"
+          else sprintf("%d %s on no running project", length(idle),
+                       if (length(idle) == 1) "holder is" else "holders are"))
 }
 
 # ---- network models: suggested collaborations and communities --------------
