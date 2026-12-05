@@ -34,7 +34,9 @@ mod_projects_ui <- function(id, programmes) {
 #' @param selected_node reactiveVal shared by all tabs; a row click here writes
 #'   it, and the timeline outlines the selected project.
 #' @param group,period,status_filter Reactives with the sidebar filters.
-mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter) {
+#' @param ref_date Reactive: the sidebar's reference date, drawn as "today" on the timeline.
+mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter,
+                                ref_date = reactive(Sys.Date())) {
   moduleServer(id, function(input, output, session) {
     # Projects whose stored status contradicts their dates, with the correction.
     status_check <- reactive(status_check_table(projects_eff()))
@@ -46,10 +48,12 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
 
     # Q3
     output$check_table <- DT::renderDT({
+      # Stored and real status as coloured chips, in the same colours as every chart.
       status_check() |>
-        dplyr::transmute(Project = acronym, `Stored status` = status,
+        dplyr::transmute(Project = acronym, `Stored status` = status_chip_html(status),
+                         `Status by its dates` = status_chip_html(eff_status),
                          Correction = correction, Why = mismatch_reason) |>
-        DT::datatable(selection = "single", rownames = FALSE,
+        DT::datatable(selection = "single", rownames = FALSE, escape = FALSE,
                       options = list(dom = "t", paging = FALSE, ordering = FALSE))
     })
 
@@ -68,18 +72,23 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
                  formatC(top$total, format = "d", big.mark = ",")))
     })
 
-    # Q6: one colour per research group, projects separated by white lines.
+    # Q6: one colour per research group, projects separated by white lines and
+    # named inside their block (blocks too small for a name stay unlabelled).
     output$budget_bar <- plotly::renderPlotly({
       d <- budget_split()
       validate(need(nrow(d) > 0, "No projects match the selected programmes and statuses."))
       d |>
         dplyr::mutate(research_group = factor(research_group, levels = unique(research_group)),
+                      label = sprintf("%s  EUR %sk", project, formatC(budget / 1000, format = "d", big.mark = ",")),
                       hover = sprintf("%s<br>%s · %s<br>EUR %s", project, funding_programme,
                                       eff_status, formatC(budget, format = "d", big.mark = ","))) |>
-        plotly::plot_ly(x = ~research_group, y = ~budget, color = ~research_group, text = ~hover,
-                        hoverinfo = "text", textposition = "none", type = "bar", colors = GROUP_COLOURS,
+        plotly::plot_ly(x = ~research_group, y = ~budget, color = ~research_group,
+                        text = ~label, textposition = "inside", insidetextanchor = "middle",
+                        textfont = list(color = "#FFFFFF", size = 13),
+                        hovertext = ~hover, hoverinfo = "text", type = "bar", colors = GROUP_COLOURS,
                         marker = list(line = list(color = "#FFFFFF", width = 2))) |>
         clean_layout(barmode = "stack", showlegend = FALSE,
+                     uniformtext = list(minsize = 10, mode = "hide"),
                      xaxis = list(title = ""), yaxis = list(title = "Budget (EUR)"))
     })
 
@@ -117,7 +126,8 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
                          "<br>status: ", eff_status,
                          ifelse(status_mismatch, paste0(" (", mismatch_reason, ")"), ""),
                          "<br>groups: ", dplyr::coalesce(groups, "none")),
-          label = paste("ends", format(end_date, "%b %Y")),
+          # English month names whatever the computer's language (format() would say "mrt").
+          label = paste("ends", month.abb[as.integer(format(end_date, "%m"))], format(end_date, "%Y")),
           outline = ifelse(selected, "#000000", "rgba(0,0,0,0)"),
           outline_width = ifelse(selected, 3, 0)
         )
@@ -127,9 +137,17 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
                       textfont = list(color = "#555555"),
                       hovertext = ~hover, hoverinfo = "text",
                       marker = list(line = list(color = ~outline, width = ~outline_width))) |>
-        clean_layout(barmode = "overlay", margin = list(l = 10, r = 90, t = 10, b = 10),
+        clean_layout(barmode = "overlay", margin = list(l = 10, r = 90, t = 30, b = 10),
                      xaxis = list(type = "date", title = ""), yaxis = list(title = ""),
-                     legend = list(orientation = "h", y = -0.1))
+                     legend = list(orientation = "h", y = -0.1),
+                     # "Today" = the reference date: bars left of it have ended.
+                     shapes = list(list(type = "line", xref = "x", yref = "paper",
+                                        x0 = as.numeric(ref_date()) * day_ms, x1 = as.numeric(ref_date()) * day_ms,
+                                        y0 = 0, y1 = 1, line = list(color = ACCENT_COLOUR, width = 2, dash = "dash"))),
+                     annotations = list(list(x = as.numeric(ref_date()) * day_ms, y = 1, xref = "x", yref = "paper",
+                                             yanchor = "bottom", showarrow = FALSE,
+                                             text = paste("today:", format(ref_date())),
+                                             font = list(size = 12, color = ACCENT_COLOUR))))
     })
 
     # Row click -> selected_node (state only, no output values computed here)

@@ -40,13 +40,36 @@ style_nodes <- function(nodes, projects_eff, centre = NULL, communities = NULL) 
         TRUE ~ NEUTRAL_COLOUR
       ),
       title = paste0("<b>", label, "</b><br>", type),
-      size = ifelse(id == (centre %||% ""), 42, ifelse(type %in% c("group", "company"), 32, 24))
+      size = ifelse(id == (centre %||% ""), 44, ifelse(type %in% c("group", "company"), 32, 22))
     ) |>
     dplyr::select(id, label, shape, color, title, size)
 }
 
 legend_chip <- function(colour, text) {
   tags$span(class = "me-3", tags$span(style = sprintf("color:%s;font-size:1.2em", colour), "●"), " ", text)
+}
+
+# Edge types in plain words for the shortest path ("works_on: researcher" ->
+# "works on as researcher", "funds_group: 90000" -> "funded with EUR 90,000").
+relation_text <- function(relation) {
+  type <- sub(":.*$", "", relation)
+  attr <- ifelse(grepl(":", relation), trimws(sub("^[^:]*:", "", relation)), "")
+  money <- suppressWarnings(as.numeric(attr))
+  dplyr::case_when(
+    type == "works_on" ~ paste("works on as", attr),
+    type == "funds_group" ~ paste("funded with EUR", formatC(money, format = "d", big.mark = ",")),
+    type == "participates_in" ~ paste0("partner contact (", gsub("_", " ", attr), ")"),
+    type == "member_of" ~ paste0("member (", attr, ")"),
+    type == "has_skill" ~ paste0("has the skill (", attr, ")"),
+    type == "works_at" ~ "works at",
+    type == "part_of" ~ "part of",
+    TRUE ~ gsub("_", " ", relation)
+  )
+}
+
+# One legend block: its heading and items stay together when the row wraps.
+legend_group <- function(heading, ...) {
+  tags$span(class = "legend-group", tags$b(heading), ...)
 }
 
 mod_network_ui <- function(id, projects, people) {
@@ -68,13 +91,11 @@ mod_network_ui <- function(id, projects, people) {
           visNetwork::visNetworkOutput(ns("network"), height = "calc(100vh - 380px)"),
           # A real legend: the same colours as every other tab (R/theme.R).
           div(class = "legend-row pt-2",
-              tags$b("Groups"),
-              purrr::imap(GROUP_COLOURS, \(col, g) legend_chip(col, g)),
-              tags$b("Projects"),
-              purrr::map(c("running", "approved", "submitted", "finished"),
-                         \(s) legend_chip(STATUS_COLOURS[[s]], s)),
-              tags$b("Shapes"),
-              span("● person · ◆ group · ■ project · ★ company · ▲ skill · dashed line = not (yet) approved"))
+              legend_group("Research groups", purrr::imap(GROUP_COLOURS, \(col, g) legend_chip(col, g))),
+              legend_group("Projects", purrr::map(c("running", "approved", "submitted", "finished"),
+                                                  \(s) legend_chip(STATUS_COLOURS[[s]], s))),
+              legend_group("Shapes", span("● person · ◆ group · ■ project · ★ company · ▲ skill")),
+              legend_group("Lines", span("dashed = project not (yet) approved")))
         ),
         card(card_header("Details"), uiOutput(ns("ego_panel")))
       )
@@ -89,11 +110,9 @@ mod_network_ui <- function(id, projects, people) {
         div(class = "pt-4", actionButton(ns("find_path"), "Find path", class = "btn-primary"))
       ),
       uiOutput(ns("path_title")),
-      layout_columns(
-        col_widths = c(5, 7),
-        uiOutput(ns("path_steps")),
-        visNetwork::visNetworkOutput(ns("path_network"), height = "360px")
-      )
+      # Wrapped in a plain div so the chain keeps its height instead of filling the card.
+      div(visNetwork::visNetworkOutput(ns("path_network"), height = "200px")),
+      uiOutput(ns("path_steps"))
     ),
     nav_panel(
       "What if a project ends?",
@@ -182,12 +201,14 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
       # clicked node id back to R as input$network_click / input$network_dblclick.
       ns <- session$ns
       visNetwork::visNetwork(nodes, edges) |>
-        visNetwork::visIgraphLayout(layout = "layout_with_fr", randomSeed = 42) |>
+        # Kamada-Kawai spreads the nodes more evenly than Fruchterman-Reingold, so
+        # fewer labels overlap.
+        visNetwork::visIgraphLayout(layout = "layout_with_kk", randomSeed = 42) |>
         visNetwork::visOptions(highlightNearest = list(enabled = TRUE, degree = 1)) |>
         visNetwork::visEdges(color = list(color = "#D0D0D0", highlight = ACCENT_COLOUR)) |>
         visNetwork::visNodes(borderWidth = 2, color = list(border = "#FFFFFF"),
                              shadow = list(enabled = TRUE, size = 6, x = 0, y = 2),
-                             font = list(size = 20, color = "#1F2A44", strokeWidth = 5, strokeColor = "#FFFFFF")) |>
+                             font = list(size = 30, color = "#1F2A44", strokeWidth = 6, strokeColor = "#FFFFFF")) |>
         visNetwork::visEvents(
           click = sprintf(
             "function(p) { Shiny.setInputValue('%s', p.nodes.length ? p.nodes[0] : null, {priority: 'event'}); }",
@@ -238,26 +259,29 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
     })
 
     # ---- Q9: shortest path ----------------------------------------------------
+    # ignoreNULL = FALSE: the default pair is shown as soon as the tab opens, so the
+    # view is never empty; Find path recomputes for the chosen pair.
     shortest_path <- eventReactive(input$find_path, {
+      req(input$person_a, input$person_b)
       g <- build_graph(tables, projects_eff())
       shortest_path_steps(g, input$person_a, input$person_b, input$path_mode)
-    })
+    }, ignoreNULL = FALSE)
 
     output$path_title <- renderUI({
-      if (input$find_path == 0) return(p(class = "text-muted", "Pick two people and press Find path."))
       r <- shortest_path()
       if (input$person_a == input$person_b) return(action_title("Pick two different people."))
       if (!r$found) return(action_title("No path found with this definition."))
-      action_title(sprintf("%d steps, cost %s", nrow(r$steps), format(r$cost)))
+      action_title(sprintf("%s reaches %s in %d steps (cost %s)", r$steps$from[1], r$steps$to[nrow(r$steps)],
+                           nrow(r$steps), format(r$cost)))
     })
 
     # Q9
     output$path_steps <- renderUI({
-      req(input$find_path > 0)
       r <- shortest_path()
       req(r$found)
       tags$ol(purrr::pmap(r$steps, \(from, relation, to, ...) {
-        tags$li(tags$b(from), " \u2192 ", tags$span(class = "text-muted", relation), " \u2192 ", tags$b(to))
+        tags$li(class = "mb-1", tags$b(from), " \u2192 ", tags$span(class = "text-muted", relation_text(relation)),
+                " \u2192 ", tags$b(to))
       }))
     })
 
@@ -290,12 +314,18 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
       updateDateInput(session, "sim_end", value = if (is.na(end)) ref_date() else end)
     })
 
+    # Runs once on opening (ignoreNULL = FALSE) for the first project at its planned
+    # end, so the view is never empty; Simulate recomputes for the chosen date.
     sim_result <- eventReactive(input$simulate, {
-      simulate_project_end(tables, input$sim_project, input$sim_end, ref_date())
-    })
+      req(input$sim_project)
+      end <- if (input$simulate == 0) {
+        planned <- tables$project$end_date[tables$project$acronym == input$sim_project]
+        if (is.na(planned)) ref_date() else planned
+      } else input$sim_end
+      simulate_project_end(tables, input$sim_project, end, ref_date())
+    }, ignoreNULL = FALSE)
 
     output$sim_title <- renderUI({
-      if (input$simulate == 0) return(p(class = "text-muted", "Pick a project and an end date, then press Simulate."))
       r <- sim_result()
       lost <- r$companies$company[r$companies$outcome == "no link left"]
       pipe <- r$companies$company[r$companies$outcome == "pipeline only"]

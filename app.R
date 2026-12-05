@@ -102,7 +102,7 @@ server <- function(input, output, session) {
   mod_start_server("start", tables, projects_eff, selected_node, nav_request)
   mod_kpis_server("kpis", tables, projects_eff, filtered_graph, group, ref_date)
   mod_network_server("network", tables, projects_eff, filtered_graph, selected_node, ref_date, nav_request)
-  mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter)
+  mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter, ref_date)
   mod_people_server("people", tables, projects_eff, selected_node, group, ref_date)
 }
 

@@ -99,14 +99,33 @@ app_theme <- function() {
       .section-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #6B7280;
         font-weight: 600; margin: .3rem 0 .6rem; }
       .status-chip { font-size: .7rem; padding: .05rem .45rem; border-radius: 8px; color: #1F2A44; }
+      .status-chip { display: inline-flex; align-items: center; height: 1.5em; line-height: 1; }
+      table.dataTable .status-chip { font-size: .78rem; padding: 0 .55rem; }
+
+      /* start tab: the dataset at a glance */
+      .data-strip { margin-top: .4rem; }
+      .data-stats { display: flex; flex-wrap: wrap; gap: .8rem; }
+      .data-stat { background: #fff; border-radius: 12px; padding: .7rem 1rem; min-width: 8.5rem; flex: 1;
+        box-shadow: 0 1px 2px rgba(16,24,40,.06), 0 4px 14px rgba(16,24,40,.06); }
+      .data-num { font-size: 1.5rem; font-weight: 700; color: #0072B2; line-height: 1.1; }
+      .data-lbl { font-size: .8rem; color: #6B7280; }
+
+      /* people tab: rare skills list */
+      .rare-list { list-style: none; padding: 0; margin: 0; }
+      .rare-list li { padding: .7rem .2rem; border-bottom: 1px solid #EEF0F4; }
+      .rare-list li:last-child { border-bottom: 0; }
+      .rare-cat { font-size: .72rem; margin-left: .5rem; padding: .05rem .45rem; border-radius: 8px;
+        background: #EEF2F7; color: #4B5563; }
+      .rare-who { color: #4B5563; font-size: .9rem; margin-top: .15rem; }
 
       /* network controls on one line: drop the inputs' default bottom margin */
       .net-controls .form-group, .net-controls .shiny-input-container, .net-controls .checkbox {
         margin-bottom: 0 !important; margin-top: 0 !important; }
 
       /* network legend */
-      .legend-row { display: flex; flex-wrap: wrap; gap: .2rem 1.1rem; font-size: .82rem; color: #4B5563; }
-      .legend-row b { font-weight: 600; color: #1F2A44; margin-right: .2rem; }
+      .legend-row { display: flex; flex-wrap: wrap; gap: .3rem 1.6rem; font-size: .85rem; color: #4B5563; }
+      .legend-group { white-space: nowrap; }
+      .legend-row b { font-weight: 600; color: #1F2A44; margin-right: .5rem; }
 
       /* value boxes */
       .bslib-value-box .value-box-title { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
@@ -127,6 +146,11 @@ app_theme <- function() {
       .irs--shiny .irs-bar { background: #0072B2; border-color: #0072B2; }
       .irs--shiny .irs-handle { border-color: #0072B2; }
     ")
+}
+
+#' Status as a coloured chip (HTML), for tables rendered with escape = FALSE
+status_chip_html <- function(status) {
+  sprintf('<span class="status-chip" style="background:%s">%s</span>', status_colour(status), status)
 }
 
 #' A sentence stating the finding, shown above a chart or table
