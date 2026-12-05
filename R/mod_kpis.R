@@ -23,9 +23,9 @@ mod_kpis_ui <- function(id, years) {
   tagList(
     uiOutput(ns("headline")),
     layout_columns(
-      fill = FALSE, col_widths = c(8, 4),
-      sliderInput(ns("year_range"), "Years", min = min(years), max = max(years),
-                  value = range(years), step = 1, sep = "", width = "100%"),
+      fill = FALSE, col_widths = c(5, 7),
+      sliderInput(ns("year_range"), "Years shown in the KPIs and charts", min = min(years), max = max(years),
+                  value = range(years), step = 1, sep = "", width = "100%", ticks = FALSE),
       div(class = "pt-4 text-end", downloadButton(ns("download_report"), "Download report (Excel)"))
     ),
     uiOutput(ns("kpi_cards")),

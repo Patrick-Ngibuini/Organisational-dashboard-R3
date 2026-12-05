@@ -44,7 +44,9 @@ mod_start_ui <- function(id) {
         div(DT::DTOutput(ns("people")), uiOutput(ns("show_person_ui"))),
         uiOutput(ns("projects"))
       )
-    )
+    ),
+    # What the answers are built from, so the page does not end in empty space.
+    uiOutput(ns("data_strip"))
   )
 }
 
@@ -57,6 +59,24 @@ mod_start_ui <- function(id) {
 mod_start_server <- function(id, tables, projects_eff, selected_node, nav_request) {
   moduleServer(id, function(input, output, session) {
     all_groups <- tables$research_group$abbreviation
+
+    # The dataset at a glance: what every answer in the app is built from.
+    output$data_strip <- renderUI({
+      n_links <- sum(vapply(tables[c("works_on", "member_of", "has_skill", "funds_group",
+                                     "participates_in", "works_at")],
+                            \(t) if (is.null(t)) 0L else nrow(t), integer(1)))
+      stat <- \(n, what) div(class = "data-stat", div(class = "data-num", n), div(class = "data-lbl", what))
+      div(class = "data-strip",
+          h6(class = "section-label", "Built from the department's records"),
+          div(class = "data-stats",
+              stat(nrow(tables$employee), "colleagues"),
+              stat(nrow(tables$research_group), "research groups"),
+              stat(nrow(tables$project), "projects"),
+              stat(nrow(tables$company), "partner companies"),
+              stat(nrow(tables$external_contact), "external contacts"),
+              stat(nrow(tables$skill), "skills"),
+              stat(n_links, "links between them")))
+    })
 
     # The question buttons: 1 and 3 fill in the search, 2 opens the network.
     observeEvent(input$ask_topic, updateTextInput(session, "query", value = "forecasting"))

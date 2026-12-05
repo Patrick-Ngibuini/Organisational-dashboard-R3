@@ -19,7 +19,7 @@ test_that("people outputs render and a click makes the leaver the shared selecti
                         min_level = "expert")
       expect_match(as.character(output$leave_headline$html), "Bram Wouters leaves")
       expect_equal(nrow(skill_coverage()), 2)
-      expect_true(nchar(output$skill_matrix) > 0)
+      expect_match(as.character(output$skill_list$html), "only ")
       session$setInputs(arc_click = "femke.jacobs@example.org")
       expect_equal(sel(), "emp:femke.jacobs@example.org")
     }
@@ -80,7 +80,7 @@ test_that("skills in use share the category filter with rare skills", {
       expect_gt(nrow(skill_use()), 0)
       expect_equal(nrow(skill_split()), 16)
       expect_match(as.character(output$heat_title$html), "4 of 16 skills are in use")
-      expect_true(nchar(output$skill_heatmap) > 0)
+      expect_true(nchar(output$skill_use_chart) > 0)
       session$setInputs(category = "energy")
       expect_true(all(skill_use()$skill %in% tables$skill$name[tables$skill$category == "energy"]))
     }
@@ -99,11 +99,16 @@ test_that("Q10 view follows the reference date, category and sidebar groups", {
                         max_holders = 1, min_level = "expert")
       expect_equal(unique(skill_use()$skill), c("Building physics", "Energy monitoring"))
       expect_match(as.character(output$heat_title$html), "2 of 2 energy skills are in use")
-      expect_true(nchar(output$skill_heatmap) > 0)
+      expect_true(nchar(output$skill_use_chart) > 0)
       groups("HCD")
       session$flushReact()
       expect_equal(nrow(skill_split()), 0)
-      expect_error(output$skill_heatmap, "Nobody in the selected research groups")
+      expect_error(output$skill_use_chart, "Nobody in the selected research groups")
     }
   )
+})
+
+test_that("skill gaps read as what a stand-in would need to learn", {
+  expect_equal(learn_text("Explainable AI (none vs expert), Python (basic vs advanced)"),
+               "Explainable AI (expert), Python (basic \u2192 advanced)")
 })
