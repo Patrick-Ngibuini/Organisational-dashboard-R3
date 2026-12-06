@@ -244,6 +244,7 @@ when it is valid. Both are behind **Import / export** in the navbar.
 | `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
 | `docs/Asking_right_questions.pdf` | Our analysis questions (Q1–Q8): users, stories, acceptance criteria |
 | `docs/questions_Q9-Q11.md` | Addendum: Q9–Q11 and story S9, in the same format |
+| `presentation/R3_ReE_Research_Network_final_presentation.pptx` | Final presentation (20 min): the story, the five demo steps with screenshots, the model and its limits; speaker notes included, backup screenshots at the end |
 | `Dockerfile`, `docker-compose.yml` | The image (R 4.6.2, packages from `renv.lock`) and `docker compose up` on port 3838, with `data/` and `db/` mounted |
 | `data/build_csv.py` | Course script that flattens `seed.json` into CSVs (not used by the app) |
 
