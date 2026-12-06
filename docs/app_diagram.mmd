@@ -80,14 +80,14 @@ flowchart LR
     P_ct["output$contacts_table · Q1 (Overview)"]
     P_ck["output$check_table · Q3"]
     P_tl["output$timeline · Q4"]
-    P_sk["output$skill_matrix · Q5"]
+    P_sk["output$skill_list · Q5"]
     P_bud["output$budget_bar · Q6"]
     P_sim["output$sim_network · Q7"]
     P_free["output$free_staff · Q8"]
     P_fchart["output$free_chart · Q8"]
     P_path["output$path_steps · Q9"]
     P_pnet["output$path_network · Q9"]
-    P_use["output$skill_heatmap · Q10"]
+    P_use["output$skill_use_chart · Q10"]
     P_kpi["output$kpi_cards · Q11"]
     P_yrs["output$kpi_years · Q11"]
     P_apr["output$kpi_approved · Q11"]
@@ -164,6 +164,7 @@ flowchart LR
   I_grp --> R_tl
   I_per --> R_tl
   S_sel --> R_tl
+  I_ref --> P_tl
   R_tl --> P_tl
 
   %% Q5 rare skills (People · Skills)
