@@ -25,6 +25,18 @@ test_that("stand_ins ranks colleagues by weighted cosine similarity", {
   expect_equal(nrow(stand_ins("nobody@example.org", tables, pe)), 0)
 })
 
+test_that("stand_ins lists shared skills strongest first", {
+  m <- skill_vectors(tables$has_skill, tables$employee)
+  w <- skill_weights(m)
+  s <- stand_ins(bram, tables, pe)
+  for (i in seq_len(nrow(s))) {
+    strength <- w^2 * m[bram, ] * m[s$email[i], ]
+    expected <- utils::head(names(strength)[order(-strength)][sort(strength, decreasing = TRUE) > 0], 3)
+    got <- if (s$shared[i] == "") character() else sub(" \\([a-z]+\\)$", "", strsplit(s$shared[i], ", ")[[1]])
+    expect_equal(got, expected, info = s$email[i])
+  }
+})
+
 test_that("similarity is symmetric", {
   a <- "an.claes@example.org"; b <- "femke.jacobs@example.org"
   sim <- \(x, y) stand_ins(x, tables, pe)$similarity[stand_ins(x, tables, pe)$email == y]
