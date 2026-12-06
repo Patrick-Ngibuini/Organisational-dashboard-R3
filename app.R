@@ -1,3 +1,8 @@
+# R3 ReE Research Network: entry point of the Shiny app.
+# Loads the data once (builds db/app.sqlite from data/seed.json on the first start),
+# builds the page (navbar, sidebar filters) and wires the tab modules in R/mod_*.R.
+# Start with shiny::runApp() or docker compose up; see README.
+
 library(shiny)
 library(bslib)
 library(dplyr)
