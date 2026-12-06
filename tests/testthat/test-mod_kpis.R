@@ -73,3 +73,37 @@ test_that("overview outputs render and the report downloads", {
     }
   )
 })
+
+test_that("Q1: key contacts in at least N projects, selected and shown in the network", {
+  sel <- reactiveVal(NULL)
+  nav <- reactiveVal(NULL)
+  testServer(
+    mod_kpis_server,
+    args = list(tables = tables, projects_eff = reactive(pe),
+                filtered_graph = reactive(build_graph(tables, pe) |>
+                                            filter_graph(pe, status_filter = setdiff(STATUSES, "rejected"))),
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref),
+                selected_node = sel, nav_request = nav),
+    {
+      session$setInputs(year_range = c(2020L, 2026L), min_projects = 3)
+      expect_equal(key_contacts()$contact, "Anke Janssens")
+      expect_equal(key_contacts()$company, "Stad Kesselberg")
+      expect_match(key_contacts()$involvement, "CITYPULSE \\(.+\\), DOCMINE \\(.+\\), SENIORLINK \\(.+\\)")
+
+      # Nothing selected yet: the button only explains.
+      session$setInputs(show_contact = 1)
+      expect_null(nav())
+
+      session$setInputs(contacts_table_rows_selected = 1)
+      expect_equal(sel(), key_contacts()$id[1])
+      session$setInputs(show_contact = 2)
+      expect_equal(nav()$tab, "Network")
+      expect_equal(nav()$view, "Partners")
+      expect_equal(nav()$centre, key_contacts()$id[1])
+
+      session$setInputs(min_projects = 5)
+      expect_equal(nrow(key_contacts()), 0)
+      expect_null(selected_contact())
+    }
+  )
+})

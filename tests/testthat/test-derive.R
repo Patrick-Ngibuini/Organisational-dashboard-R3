@@ -74,6 +74,34 @@ test_that("ego_graph keeps the centre and its direct neighbours only", {
   expect_identical(ego_graph(g, "zzz"), g)
 })
 
+test_that("company_ego follows company -> department -> contact -> project -> group only", {
+  g <- list(
+    nodes = tibble::tibble(
+      id = c("comp:X", "dept:X|D", "con:c", "proj:P", "grp:G", "emp:e", "con:other", "proj:Q"),
+      type = c("company", "department", "contact", "project", "group", "employee", "contact", "project"),
+      label = c("X", "D", "C", "P", "G", "E", "Other", "Q")),
+    edges = tibble::tibble(
+      from = c("dept:X|D", "con:c", "con:c", "proj:P", "emp:e", "con:other", "con:other"),
+      to = c("comp:X", "dept:X|D", "proj:P", "grp:G", "proj:P", "proj:P", "proj:Q"),
+      type = c("part_of", "works_at", "participates_in", "funds_group", "works_on",
+               "participates_in", "participates_in"))
+  )
+  ego <- company_ego(g, "comp:X")
+  # Not the colleague on P, nor another company's contact on P and that contact's project Q.
+  expect_setequal(ego$nodes$id, c("comp:X", "dept:X|D", "con:c", "proj:P", "grp:G"))
+  expect_equal(nrow(ego$edges), 4)
+  expect_identical(company_ego(g, NULL), g)
+  expect_identical(company_ego(g, "comp:zzz"), g)
+
+  expect_equal(company_reach(g, "comp:X"),
+               list(Departments = "D", Contacts = "C", Projects = "P", `Research groups` = "G"))
+  # A view without groups: the chain stops at the projects.
+  no_grp <- list(nodes = dplyr::filter(g$nodes, type != "group"),
+                 edges = dplyr::filter(g$edges, type != "funds_group"))
+  expect_named(company_reach(no_grp, "comp:X"), c("Departments", "Contacts", "Projects"))
+  expect_null(company_reach(g, "comp:zzz"))
+})
+
 test_that("group filter keeps the group's members, funded projects and their links", {
   g <- build_graph(tables, pe)
   f <- filter_graph(g, pe, hide_rejected = FALSE, status_filter = STATUSES, group = "HCD")

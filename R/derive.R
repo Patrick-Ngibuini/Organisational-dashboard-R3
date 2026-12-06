@@ -382,6 +382,46 @@ ego_graph <- function(graph, center, order = 1) {
   )
 }
 
+#' Ego view of a company: everything that connects it to us
+#'
+#' A company only touches its departments, so a fixed number of steps either
+#' stops before the research groups or pulls in unrelated people. Instead this
+#' follows one chain: company -> departments -> their contacts -> the projects
+#' those contacts take part in -> the research groups funding those projects.
+#'
+#' @param graph Result of [build_graph()] / [filter_graph()], possibly limited
+#'   to some node types (then the chain stops where a type is missing).
+#' @param center Company node id (`comp:<name>`).
+#' @return `graph` restricted to the chain's nodes and the edges between them.
+#'   Unchanged if `center` is `NULL` or not present.
+company_ego <- function(graph, center) {
+  if (is.null(center) || !center %in% graph$nodes$id) return(graph)
+  e <- graph$edges
+  dept <- e$from[e$type == "part_of" & e$to == center]
+  con <- e$from[e$type == "works_at" & e$to %in% dept]
+  proj <- e$to[e$type == "participates_in" & e$from %in% con]
+  grp <- e$to[e$type == "funds_group" & e$from %in% proj]
+  keep <- c(center, dept, con, proj, grp)
+  list(
+    nodes = dplyr::filter(graph$nodes, id %in% keep),
+    edges = dplyr::filter(graph$edges, from %in% keep, to %in% keep)
+  )
+}
+
+#' What a company reaches us through, for the side panel
+#'
+#' @inheritParams company_ego
+#' @return Named list of sorted labels (`Departments`, `Contacts`, `Projects`,
+#'   `Research groups`), empty entries dropped; `NULL` if `center` is not present.
+company_reach <- function(graph, center) {
+  if (is.null(center) || !center %in% graph$nodes$id) return(NULL)
+  nodes <- company_ego(graph, center)$nodes
+  types <- c(Departments = "department", Contacts = "contact", Projects = "project",
+             `Research groups` = "group")
+  reach <- lapply(types, \(t) sort(nodes$label[nodes$type == t]))
+  Filter(length, reach)
+}
+
 #' Details of one node, for the side panel
 #'
 #' @param id Node id as made by [build_graph()].
