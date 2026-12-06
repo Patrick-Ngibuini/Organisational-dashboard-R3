@@ -1,8 +1,9 @@
 # Overview tab (KPIs & export): the headline, three KPIs for the chosen groups and
 # years, budget and approved applications per year, key contacts and partners
-# going cold, Excel export.
+# going cold (Q1: contacts in at least N projects), Excel export.
 # Built: headline_stats() -> headline, kpis() -> kpi_cards, kpi_years,
-# kpi_approved, download_report (Q11), partner_runway() -> partner_table.
+# kpi_approved, download_report (Q11), key_contacts_table() -> contacts_table (Q1),
+# partner_runway() -> partner_table.
 #
 # Like every R/mod_*.R file this is a Shiny module: the UI function builds what
 # one tab shows, the server function computes it. ns()/moduleServer() give every
@@ -40,7 +41,17 @@ mod_kpis_ui <- function(id, years) {
     # Partners: who to keep warm, and who is going cold.
     layout_columns(
       col_widths = c(6, 6),
-      card(card_header("Key contacts: in two or more projects"), DT::DTOutput(ns("contacts_table"))),
+      card(
+        card_header("Key contacts: in several of our projects"),
+        div(class = "d-flex align-items-end gap-3",
+            sliderInput(ns("min_projects"), "In at least … projects", min = 2, max = 5, value = 2,
+                        step = 1, ticks = FALSE),
+            div(class = "pb-3", actionButton(ns("show_contact"), "Show in the network", class = "btn-sm"))),
+        DT::DTOutput(ns("contacts_table")),
+        p(class = "text-muted small mb-0",
+          "Click a contact to select them everywhere. The sidebar's research group, project status and ",
+          "period filters decide which projects count (the year slider above does not).")
+      ),
       card(card_header("Partners with no running project"), DT::DTOutput(ns("partner_table")))
     )
   )
@@ -53,7 +64,11 @@ mod_kpis_ui <- function(id, years) {
 #'   (for the key contacts).
 #' @param group Reactive: research groups chosen in the sidebar.
 #' @param ref_date Reactive: the sidebar's reference date ("today").
-mod_kpis_server <- function(id, tables, projects_eff, filtered_graph, group, ref_date) {
+#' @param selected_node reactiveVal shared by all tabs; a key contact row click writes it.
+#' @param nav_request reactiveVal from app.R: "Show in the network" asks for the
+#'   Network tab, centred on the selected contact.
+mod_kpis_server <- function(id, tables, projects_eff, filtered_graph, group, ref_date,
+                            selected_node = reactiveVal(NULL), nav_request = reactiveVal(NULL)) {
   moduleServer(id, function(input, output, session) {
     # Numbers behind the headline: stored vs real status, idle staff.
     headline <- reactive(headline_stats(tables, projects_eff()))
@@ -115,14 +130,33 @@ mod_kpis_server <- function(id, tables, projects_eff, filtered_graph, group, ref
                      legend = list(orientation = "h", y = -0.25))
     })
 
-    # Q1: external contacts in at least two projects, most involved first.
-    key_contacts <- reactive(key_contacts_table(filtered_graph(), min_projects = 2))
+    # Q1: external contacts in at least N projects, most involved first.
+    key_contacts <- reactive(key_contacts_table(filtered_graph(), min_projects = input$min_projects %||% 2))
 
     output$contacts_table <- DT::renderDT({
-      key_contacts() |>
+      d <- key_contacts()
+      validate(need(nrow(d) > 0, "No contact is in that many of the projects shown."))
+      d |>
         dplyr::transmute(Contact = contact, Company = company, Projects = involvement) |>
-        DT::datatable(rownames = FALSE, selection = "none", class = "compact",
+        DT::datatable(rownames = FALSE, selection = "single", class = "compact",
                       options = list(dom = "t", paging = FALSE, ordering = FALSE))
+    })
+
+    # Clicking a contact selects them everywhere (network highlight, details panel).
+    selected_contact <- reactive({
+      row <- input$contacts_table_rows_selected
+      if (is.null(row) || row > nrow(key_contacts())) NULL else key_contacts()$id[row]
+    })
+    observeEvent(selected_contact(), selected_node(selected_contact()))
+
+    observeEvent(input$show_contact, {
+      centre <- selected_contact()
+      if (is.null(centre)) {
+        showNotification("Select a contact in the table first.", type = "message")
+        return()
+      }
+      nav_request(list(tab = "Network", group = tables$research_group$abbreviation, view = "Partners",
+                       centre = centre, at = Sys.time()))
     })
 
     # Partners where no project is running now, coldest first.
