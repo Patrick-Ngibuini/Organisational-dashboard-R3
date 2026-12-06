@@ -40,7 +40,7 @@ of them, or to go one step deeper. Eleven views in five tabs:
 | **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date. Opens with the first project at its planned end | The network as something that changes, not a snapshot |
 | **Projects** · Timeline | Dated projects per research group, coloured by real status, with a “today” line at the reference date | When things run and overlap |
 | **Projects** · Budget split | Budget per research group, stacked by project, each block named | Budget lives on the funding edges, so a project funded by two groups is split correctly |
-| **Projects** · Status check | Every project whose stored status contradicts its dates: stored and real status side by side, the correction and the reason | The trust goal: what to correct in the source data |
+| **Projects** · Status check | Every project whose stored status contradicts its dates: stored and real status side by side, the correction and the reason, and an **Apply** button per row (approve or reject for a submitted project whose start has passed) that writes the new status to the database after a confirmation | The trust goal: what to correct in the source data, and correcting it in one click (Q3) |
 | **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person: match in %, what they already know and what they would need to learn | If someone leaves: which knowledge is lost and who can take over |
 | **People** · Skills | A list of the skills held by few people and who holds them (Q5), next to one bar per skill: holders on a running project coloured by research group, holders on no running project in grey (Q10); one category filter | Where knowledge is fragile, where it is needed now, and which expertise sits idle |
 | **People** · Free staff | For the research groups in the sidebar: one bar per person up to the planned end of their last running or approved project, with the end of a look-ahead window (1–12 months) marked, and a table of who is free by then and their next project | Question 8: who becomes available in the coming months, based on planned end dates |
@@ -212,8 +212,13 @@ when it is valid. Both are behind **Import / export** in the navbar.
 - **visNetwork** for the graph — click, double-click, hover and zoom out of the
   box, and highlights can be updated without redrawing. igraph does the graph
   calculations (shortest path, communities).
-- **Differences from the assignment brief** — there are no edit forms (data
-  changes go through JSON import); the search is keyword-based rather than
+- **Correct a status in place, not a general edit form.** The Status check
+  can write the status its dates give (or approve / reject a submitted
+  project) to the database; it asks first and the app reloads afterwards, like
+  an import. The status written is the one at the sidebar's reference date.
+- **Differences from the assignment brief** — there are no general edit forms
+  (other data changes go through JSON import; a status can be corrected on the
+  Status check); the search is keyword-based rather than
   semantic, and the grounded chat (optional in the brief) is not built.
 
 ## Project layout
@@ -221,7 +226,7 @@ when it is valid. Both are behind **Import / export** in the navbar.
 | Path | Purpose |
 |---|---|
 | `app.R` | Loads the data once, builds the page (navbar, sidebar) and wires the tabs |
-| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()`, `replace_database()` |
+| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()`, `replace_database()`, `set_project_status()` |
 | `R/read.R` | `read_*()` functions: one clean table per node and edge type |
 | `R/validate.R` | Business-rule checks, `validate_data()` |
 | `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `company_ego()`, `node_details()` |

@@ -1,6 +1,25 @@
 # Projects tab (colours come from R/theme.R).
 # Built: status_check() -> check_table (Q3), budget_split() -> budget_bar (Q6),
-# timeline_data() -> timeline (Q4).
+# timeline_data() -> timeline (Q4). An Apply button on a Status check row asks
+# for confirmation, writes the new status to the database and reloads the app.
+
+#' Apply buttons for one Status check row (HTML, for a table with escape = FALSE)
+#'
+#' A click sends `list(project, status)` to `input_id` and does not select the row.
+#' @param status The stored status.
+#' @param fix_to The statuses to offer, from [status_check_table()].
+fix_buttons_html <- function(acronym, status, fix_to, input_id) {
+  label <- if (status != "submitted") paste("Set to", fix_to)
+           else ifelse(fix_to == "rejected", "Reject", paste0("Approve (", fix_to, ")"))
+  esc <- htmltools::htmlEscape
+  paste(sprintf(
+    paste0('<button type="button" class="btn btn-sm btn-outline-primary me-1 mb-1" ',
+           'data-project="%s" data-status="%s" onclick="event.stopPropagation(); ',
+           "Shiny.setInputValue('%s', {project: this.dataset.project, status: this.dataset.status}, ",
+           "{priority: 'event'});\">%s</button>"),
+    esc(acronym, TRUE), esc(fix_to, TRUE), input_id, esc(label)
+  ), collapse = "")
+}
 
 mod_projects_ui <- function(id, programmes) {
   ns <- NS(id)
@@ -35,9 +54,15 @@ mod_projects_ui <- function(id, programmes) {
 #'   it, and the timeline outlines the selected project.
 #' @param group,period,status_filter Reactives with the sidebar filters.
 #' @param ref_date Reactive: the sidebar's reference date, drawn as "today" on the timeline.
+#' @param db_path The app database that Apply writes to; `NULL` shows the
+#'   Status check without Apply buttons.
+#' @param on_change Function called after a status was written, to reload the
+#'   app with the new data (app.R).
 mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter,
-                                ref_date = reactive(Sys.Date())) {
+                                ref_date = reactive(Sys.Date()), db_path = NULL,
+                                on_change = function() NULL) {
   moduleServer(id, function(input, output, session) {
+    ns <- session$ns
     # Projects whose stored status contradicts their dates, with the correction.
     status_check <- reactive(status_check_table(projects_eff()))
 
@@ -49,12 +74,51 @@ mod_projects_server <- function(id, tables, projects_eff, selected_node, group, 
     # Q3
     output$check_table <- DT::renderDT({
       # Stored and real status as coloured chips, in the same colours as every chart.
-      status_check() |>
+      d <- status_check() |>
         dplyr::transmute(Project = acronym, `Stored status` = status_chip_html(status),
                          `Status by its dates` = status_chip_html(eff_status),
-                         Correction = correction, Why = mismatch_reason) |>
+                         Correction = correction, Why = mismatch_reason,
+                         Apply = purrr::pmap_chr(list(acronym, status, fix_to), fix_buttons_html,
+                                                 input_id = ns("apply")))
+      if (is.null(db_path)) d$Apply <- NULL
+      d |>
         DT::datatable(selection = "single", rownames = FALSE, escape = FALSE,
                       options = list(dom = "t", paging = FALSE, ordering = FALSE))
+    })
+
+    # Apply (Q3): confirm, then write the status and reload. Only a status the
+    # current table offers for that project is accepted.
+    pending_fix <- reactiveVal(NULL)
+
+    observeEvent(input$apply, {
+      fix <- input$apply
+      row <- status_check() |> dplyr::filter(acronym == fix$project)
+      req(nrow(row) == 1, fix$status %in% row$fix_to[[1]])
+      pending_fix(list(project = row$acronym, from = row$status, to = fix$status))
+      showModal(modalDialog(
+        title = paste0("Change the status of ", row$acronym, "?"),
+        easyClose = TRUE,
+        footer = tagList(modalButton("Cancel"),
+                         actionButton(ns("confirm_apply"), "Apply", class = "btn-primary")),
+        p(HTML(paste0("Stored status ", status_chip_html(row$status), " becomes ",
+                      status_chip_html(fix$status), "."))),
+        p(class = "text-muted small mb-0",
+          sprintf("%s (reference date %s). This changes the database; the app reloads ", row$mismatch_reason, ref_date()),
+          "afterwards. To keep the current data, export it first (Import / export).")
+      ))
+    })
+
+    observeEvent(input$confirm_apply, {
+      fix <- req(pending_fix())
+      err <- tryCatch({
+        con <- db_connect(db_path)
+        tryCatch(set_project_status(con, fix$project, fix$to), finally = DBI::dbDisconnect(con))
+        NULL
+      }, error = conditionMessage)
+      pending_fix(NULL)
+      removeModal()
+      if (is.null(err)) on_change()
+      else showNotification(paste("Status not changed:", err), type = "error", duration = NULL)
     })
 
     # Budget per group for the chosen programmes and statuses.

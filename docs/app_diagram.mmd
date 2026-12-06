@@ -35,6 +35,8 @@ flowchart LR
     E_arc{{"input$arc_click"}}
     E_kc{{"input$contacts_table_rows_selected"}}
     E_kcs{{"input$show_contact"}}
+    E_fix{{"input$apply (Status check)"}}
+    E_fixc{{"input$confirm_apply"}}
   end
 
   subgraph SERVER["Server logic"]
@@ -57,6 +59,8 @@ flowchart LR
     O_lv[/"observe: selected person becomes leaver"/]
     O_simp[/"observe: selected project to simulate"/]
     O_imp[/"observeEvent: import file, reload app"/]
+    O_fix[/"observeEvent: ask to confirm correction"/]
+    O_fixw[/"observeEvent: write status, reload app"/]
     R_search("expert_search() · debounced")
     R_kc("key_contacts()")
     R_ego("ego_graph() · company_ego()")
@@ -171,6 +175,11 @@ flowchart LR
   %% Q3 status check
   R_eff --> R_chk
   R_chk --> P_ck
+  E_fix -.->|trigger| O_fix
+  R_chk --> O_fix
+  E_fixc -.->|trigger| O_fixw
+  O_fix --> O_fixw
+  O_fixw ==>|writes| D_seed
 
   %% Q4 timeline
   R_eff --> R_tl
@@ -288,10 +297,10 @@ flowchart LR
   classDef state fill:#fce7f3,stroke:#be185d,color:#111
   classDef output fill:#ffffff,stroke:#111,color:#111
   class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr,I_minp,I_file widget
-  class E_ask,E_show,E_net,E_pr,E_ck,E_arc,E_kc,E_kcs event
+  class E_ask,E_show,E_net,E_pr,E_ck,E_arc,E_kc,E_kcs,E_fix,E_fixc event
   class D_seed data
   class R_eff,R_fg,R_search,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_split,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_comm conductor
-  class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_kc,O_kcs,O_hl,O_lv,O_simp,O_imp observer
+  class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_kc,O_kcs,O_hl,O_lv,O_simp,O_imp,O_fix,O_fixw observer
   class S_sel,S_nav state
   class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_fchart,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_exp,P_imp,P_head,P_part,P_lh,P_stand,P_arcs output
   style UI_IN fill:#fdf4ff,stroke:#d946ef

@@ -10,8 +10,9 @@ for (f in list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE)) sou
 
 # Load data once, outside `server`. On the first start the SQLite database is
 # built from data/seed.json, which is not in the repository (see README, "Data").
-# Import (R/mod_data.R) replaces the database and calls load_app_data() again;
-# `ui` is a function so every page load builds its choices from the current data.
+# Import (R/mod_data.R) and Apply on the Status check (R/mod_projects.R) change
+# the database and call load_app_data() again; `ui` is a function so every page
+# load builds its choices from the current data.
 db_path <- here::here("db", "app.sqlite")
 seed_path <- here::here("data", "seed.json")
 
@@ -89,11 +90,13 @@ ui <- function(request) with(app_data, page_navbar(
 server <- function(input, output, session) {
   tables <- app_data$tables
 
-  # After an import: read the new database and reload the page with it.
-  mod_data_server("data", db_path, on_import = function() {
+  # After an import or a status correction: read the database again and reload
+  # the page with it.
+  reload_data <- function() {
     app_data <<- load_app_data()
     session$reload()
-  })
+  }
+  mod_data_server("data", db_path, on_import = reload_data)
 
   projects_eff <- reactive({
     req(input$ref_date)
@@ -128,7 +131,8 @@ server <- function(input, output, session) {
   mod_start_server("start", tables, projects_eff, selected_node, nav_request)
   mod_kpis_server("kpis", tables, projects_eff, filtered_graph, group, ref_date, selected_node, nav_request)
   mod_network_server("network", tables, projects_eff, filtered_graph, selected_node, ref_date, nav_request)
-  mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter, ref_date)
+  mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter, ref_date,
+                      db_path = db_path, on_change = reload_data)
   mod_people_server("people", tables, projects_eff, selected_node, group, ref_date)
 }
 
