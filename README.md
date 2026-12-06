@@ -34,7 +34,7 @@ of them, or to go one step deeper. Eleven views in five tabs:
 | Tab | What you see | Why it is there |
 |---|---|---|
 | **Start** | The three questions as cards, each one click from its answer, **Find an expert**, and the size of the dataset at a glance. Find an expert: type any topic and get the colleagues who know about it (ranked, with the skill, project or bio text that matched), the projects on it, and the companies we worked with on them. A link like `…/?q=dashboards` opens with that search | Questions 1 and 3 answered directly; question 2 jumps to the network |
-| **Overview** | One-sentence headline (projects really running, idle staff, records to correct), KPI cards, budget and approved applications per year, key contacts and partners with no running project, Excel export | The state of the department at a glance, and which partners to keep warm |
+| **Overview** | One-sentence headline (projects really running, idle staff, records to correct), KPI cards, budget and approved applications per year, key contacts (in at least N projects, with their role in each; click one to select them, **Show in the network** to open their neighbourhood) and partners with no running project, Excel export | The state of the department at a glance, and which partners to keep warm (Q1) |
 | **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners, people & skills). Click a node for its details; double-click for its neighbourhood (a company: its departments, contacts and their projects) | Question 2: research group SET + the Partners view shows the energy partners and the projects that link us |
 | **Network** · Shortest path | The chain of people, projects and contacts between two people (in plain words: “works on as researcher”, “funded with EUR 90,000”), by fewest steps, shared projects only, or closest ties. Opens with an example | “Who can introduce me to …?” — our definition of network distance |
 | **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date. Opens with the first project at its planned end | The network as something that changes, not a snapshot |
@@ -54,6 +54,8 @@ the search results and the stand-ins.
 
 The sidebar filters (reference date, research group, project status, period)
 apply to every tab, and only the filters that act on the current tab are shown.
+On the Overview, project status and period only act on the key contacts; the
+KPIs and charts there follow the tab's own year slider.
 Colours are the same everywhere (Okabe–Ito, readable for colour-blind users):
 one colour per research group, one per project status.
 
