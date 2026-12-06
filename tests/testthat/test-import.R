@@ -97,3 +97,34 @@ test_that("delete rules from the schema", {
   DBI::dbExecute(con, "DELETE FROM employee WHERE email = 'femke.jacobs@example.org'")
   expect_equal(nrow(filter(read_works_on(con), employee == "femke.jacobs@example.org")), 0)
 })
+
+test_that("replace_database swaps in a valid seed", {
+  db <- seeded_file_db()
+  seed <- read_seed()
+  i <- project_idx(seed, "CITYPULSE")
+  seed$projects[[i]]$title <- "Renamed by import"
+  replace_database(write_seed(seed), db)
+  expect_true("Renamed by import" %in% project_titles(db))
+  expect_length(project_titles(db), 10)
+  expect_length(list.files(dirname(db), pattern = "^import-.*[.]sqlite$"), 0)  # scratch file removed
+})
+
+test_that("replace_database leaves the database alone on any error", {
+  db <- seeded_file_db()
+  before <- project_titles(db)
+
+  bad <- read_seed()
+  i <- project_idx(bad, "CITYPULSE")
+  bad$projects[[i]]$team <- c(bad$projects[[i]]$team,
+                              list(list(employee = "an.claes@example.org", role = "responsible")))
+  expect_error(replace_database(write_seed(bad), db), "responsible")
+
+  not_json <- tempfile(fileext = ".json")
+  writeLines("this is not json", not_json)
+  expect_error(replace_database(not_json, db), "not valid JSON")
+
+  expect_error(replace_database(write_seed(list()), db), "no projects")
+
+  expect_equal(project_titles(db), before)
+  expect_length(list.files(dirname(db), pattern = "^import-.*[.]sqlite$"), 0)
+})

@@ -25,6 +25,7 @@ flowchart LR
     I_mode(["input$path_mode"])
     I_find(["input$find_path"])
     I_yr(["input$year_range"])
+    I_file(["input$file (Import)"])
     E_ask{{"input$ask_topic / ask_xai / ask_energy"}}
     E_show{{"input$show_person"}}
     E_net{{"input$network_click"}}
@@ -50,6 +51,7 @@ flowchart LR
     O_hl[/"observe: highlight on network (proxy)"/]
     O_lv[/"observe: selected person becomes leaver"/]
     O_simp[/"observe: selected project to simulate"/]
+    O_imp[/"observeEvent: import file, reload app"/]
     R_search("expert_search() · debounced")
     R_kc("key_contacts()")
     R_ego("ego_graph()")
@@ -92,6 +94,8 @@ flowchart LR
     P_yrs["output$kpi_years · Q11"]
     P_apr["output$kpi_approved · Q11"]
     P_dl["output$download_report · Q11"]
+    P_exp["output$export (JSON)"]
+    P_imp["output$import_status"]
     P_head["output$headline"]
     P_part["output$partner_table"]
     P_lh["output$leave_headline"]
@@ -228,6 +232,12 @@ flowchart LR
   R_kpi --> P_kpi
   R_kpi --> P_yrs
   R_kpi --> P_apr
+
+  %% Import / export (navbar)
+  D_seed --> P_exp
+  I_file -.->|trigger| O_imp
+  O_imp ==>|replaces| D_seed
+  O_imp --> P_imp
   R_kpi --> P_dl
 
   %% Overview headline and partners
@@ -267,13 +277,13 @@ flowchart LR
   classDef observer fill:#ede9fe,stroke:#6d28d9,color:#111
   classDef state fill:#fce7f3,stroke:#be185d,color:#111
   classDef output fill:#ffffff,stroke:#111,color:#111
-  class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr widget
+  class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr,I_file widget
   class E_ask,E_show,E_net,E_pr,E_ck,E_arc event
   class D_seed data
   class R_eff,R_fg,R_search,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_split,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_comm conductor
-  class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_hl,O_lv,O_simp observer
+  class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_hl,O_lv,O_simp,O_imp observer
   class S_sel,S_nav state
-  class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_fchart,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_head,P_part,P_lh,P_stand,P_arcs output
+  class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_fchart,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_exp,P_imp,P_head,P_part,P_lh,P_stand,P_arcs output
   style UI_IN fill:#fdf4ff,stroke:#d946ef
   style SERVER fill:#f0fdfa,stroke:#14b8a6
   style UI_OUT fill:#fff7ed,stroke:#f97316

@@ -289,6 +289,38 @@ import_seed <- function(con, seed = here::here("data", "seed.json"), overwrite =
   invisible(result)
 }
 
+#' Replace the app database with a seed file, all or nothing
+#'
+#' The seed is imported into a new database file next to `db_path`. Only when
+#' that import passes [validate_data()] and holds at least one project does it
+#' replace `db_path`; on any error `db_path` is left as it was. Used by the
+#' Import button (R/mod_data.R).
+#'
+#' @param seed Path to a seed JSON file.
+#' @param db_path The app database to replace.
+#' @return Invisibly, the [validate_data()] result (warnings may be non-empty).
+replace_database <- function(seed, db_path = here::here("db", "app.sqlite")) {
+  parsed <- tryCatch(jsonlite::fromJSON(seed, simplifyVector = FALSE),
+                     error = \(e) stop("The file is not valid JSON.", call. = FALSE))
+  dir.create(dirname(db_path), showWarnings = FALSE, recursive = TRUE)
+  tmp <- tempfile("import-", tmpdir = dirname(db_path), fileext = ".sqlite")
+  on.exit(unlink(tmp), add = TRUE)
+
+  con <- db_connect(tmp)
+  result <- tryCatch({
+    res <- import_seed(con, parsed)
+    if (!db_has_data(con)) {
+      stop("The file has no projects. Is it in the seed.json format?", call. = FALSE)
+    }
+    res
+  }, finally = DBI::dbDisconnect(con))
+
+  if (!file.copy(tmp, db_path, overwrite = TRUE)) {
+    stop("Could not replace ", db_path, ". Is it open in another program?", call. = FALSE)
+  }
+  invisible(result)
+}
+
 #' Export the database in the seed format
 #'
 #' @param con DBI connection.
