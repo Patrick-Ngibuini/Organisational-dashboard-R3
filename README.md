@@ -34,7 +34,7 @@ of them, or to go one step deeper. Eleven views in five tabs:
 | Tab | What you see | Why it is there |
 |---|---|---|
 | **Start** | The three questions as cards, each one click from its answer, **Find an expert**, and the size of the dataset at a glance. Find an expert: type any topic and get the colleagues who know about it (ranked, with the skill, project or bio text that matched), the projects on it, and the companies we worked with on them. A link like `…/?q=dashboards` opens with that search | Questions 1 and 3 answered directly; question 2 jumps to the network |
-| **Overview** | One-sentence headline (projects really running, idle staff, records to correct), KPI cards, budget and approved applications per year, key contacts and partners with no running project, Excel export | The state of the department at a glance, and which partners to keep warm |
+| **Overview** | One-sentence headline (projects really running, idle staff, records to correct), KPI cards, budget and approved applications per year, key contacts (in at least N projects, with their role in each; click one to select them, **Show in the network** to open their neighbourhood) and partners with no running project, Excel export | The state of the department at a glance, and which partners to keep warm (Q1) |
 | **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners with our research groups, people & skills). Click a node for its details; double-click for its neighbourhood (a company: its departments, their contacts, those contacts' projects and the research groups funding them, also listed in the details panel) | Question 2: research group SET + the Partners view shows the energy partners and the projects that link us |
 | **Network** · Shortest path | The chain of people, projects and contacts between two people (in plain words: “works on as researcher”, “funded with EUR 90,000”), by fewest steps, shared projects only, or closest ties. Opens with an example | “Who can introduce me to …?” — our definition of network distance |
 | **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date. Opens with the first project at its planned end | The network as something that changes, not a snapshot |
@@ -54,6 +54,8 @@ the search results and the stand-ins.
 
 The sidebar filters (reference date, research group, project status, period)
 apply to every tab, and only the filters that act on the current tab are shown.
+On the Overview, project status and period only act on the key contacts; the
+KPIs and charts there follow the tab's own year slider.
 Colours are the same everywhere (Okabe–Ito, readable for colour-blind users):
 one colour per research group, one per project status.
 
@@ -92,8 +94,12 @@ bslib, visNetwork, plotly, DT, r2d3, igraph, RSQLite, dplyr, writexl, testthat,
    On the first start the app builds the database `db/app.sqlite` from
    `data/seed.json`. Later starts read the database directly.
 
-To rebuild the database from the JSON (for example after replacing
-`seed.json`), delete `db/app.sqlite` and start the app again.
+To load other data, use **Import / export** at the right of the navbar: export
+saves everything as a JSON file in the `seed.json` format, import replaces all
+data with such a file. The import is checked first and only replaces the
+database when the whole file is valid; then the page reloads with the new data.
+To go back to the course dataset, import `data/seed.json`, or delete
+`db/app.sqlite` and start the app again.
 
 ### Tests
 
@@ -150,7 +156,9 @@ with 8 departments, 15 external contacts and about 150 relations.
    the what-if simulation, partner runway and collaboration suggestions;
    `R/search.R` does the expert search.
 
-`export_seed()` writes the database back in exactly the `seed.json` format.
+`export_seed()` writes the database back in exactly the `seed.json` format;
+`replace_database()` imports a file into a scratch database and only swaps it in
+when it is valid. Both are behind **Import / export** in the navbar.
 
 ## Decisions
 
@@ -176,9 +184,8 @@ with 8 departments, 15 external contacts and about 150 relations.
   box, and highlights can be updated without redrawing. igraph does the graph
   calculations (shortest path, communities).
 - **Differences from the assignment brief** — the app starts with
-  `shiny::runApp()` instead of `docker compose up`; JSON import and export exist
-  as functions (`import_seed()`, `export_seed()`) but not yet as buttons in the
-  app, and there are no edit forms; the search is keyword-based rather than
+  `shiny::runApp()` instead of `docker compose up`; there are no edit forms
+  (data changes go through JSON import); the search is keyword-based rather than
   semantic, and the grounded chat (optional in the brief) is not built.
 
 ## Project layout
@@ -186,7 +193,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 | Path | Purpose |
 |---|---|
 | `app.R` | Loads the data once, builds the page (navbar, sidebar) and wires the tabs |
-| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()` |
+| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()`, `replace_database()` |
 | `R/read.R` | `read_*()` functions: one clean table per node and edge type |
 | `R/validate.R` | Business-rule checks, `validate_data()` |
 | `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `company_ego()`, `node_details()` |
@@ -198,6 +205,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 | `R/mod_network.R` | Network tab |
 | `R/mod_projects.R` | Projects tab |
 | `R/mod_people.R` | People tab |
+| `R/mod_data.R` | Import / export dialog (navbar) |
 | `www/arc_diagram.js` | D3 arc diagram used on the People tab (through r2d3) |
 | `tests/testthat/` | Unit and server tests |
 | `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
