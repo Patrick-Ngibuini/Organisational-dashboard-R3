@@ -25,6 +25,25 @@ test_that("stand_ins ranks colleagues by weighted cosine similarity", {
   expect_equal(nrow(stand_ins("nobody@example.org", tables, pe)), 0)
 })
 
+test_that("stand_ins lists shared skills strongest first", {
+  # In the seed no two people share more than two skills, so the order is
+  # checked on a small made-up team: both hold Alpha (basic), Beta (expert)
+  # and Gamma (intermediate), so strongest first is Beta, Gamma, Alpha.
+  lvl <- \(x) factor(x, levels = SKILL_LEVELS, ordered = TRUE)
+  team <- list(
+    employee = tibble::tibble(email = c("lea@x.org", "max@x.org"), first_name = c("Lea", "Max"),
+                              last_name = "Test", active = TRUE),
+    has_skill = tibble::tibble(employee = rep(c("lea@x.org", "max@x.org"), each = 3),
+                               skill = rep(c("Alpha", "Beta", "Gamma"), 2),
+                               level = lvl(rep(c("basic", "expert", "intermediate"), 2))),
+    member_of = tibble::tibble(employee = c("lea@x.org", "max@x.org"), research_group = "DSAI",
+                               percentage = 100),
+    works_on = tibble::tibble(employee = character(), project = character(), role = character())
+  )
+  s <- stand_ins("lea@x.org", team, tibble::tibble(acronym = character(), eff_status = character()))
+  expect_equal(s$shared, "Beta (expert), Gamma (intermediate), Alpha (basic)")
+})
+
 test_that("similarity is symmetric", {
   a <- "an.claes@example.org"; b <- "femke.jacobs@example.org"
   sim <- \(x, y) stand_ins(x, tables, pe)$similarity[stand_ins(x, tables, pe)$email == y]

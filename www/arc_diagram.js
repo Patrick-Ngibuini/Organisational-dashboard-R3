@@ -2,6 +2,9 @@
 // data: {nodes: [{id, name, group, colour, index}], links: [{source, target, shared, projects}],
 //        leaver: id | null, stand_ins: [id]}
 // options.input_id: Shiny input that receives the id of a clicked person.
+// Event handlers read their datum with d3.select(this).datum(): D3 v6+ (r2d3's
+// default) passes (event, d) to handlers, D3 v5 passes (d, i), so neither
+// argument list is safe to rely on.
 r2d3.onRender(function(data, svg, width, height, options) {
   var nodes = data.nodes, links = data.links;
   var leaver = data.leaver || null;
@@ -30,10 +33,11 @@ r2d3.onRender(function(data, svg, width, height, options) {
       function(update) { return update; },
       function(exit) { return exit.remove(); })
     .attr("d", arcPath)
-    .on("mouseover", function(l) {
+    .on("mouseover", function() {
       d3.select(this).attr("stroke-opacity", 1);
     })
-    .on("mouseout", function(l) {
+    .on("mouseout", function() {
+      var l = d3.select(this).datum();
       d3.select(this).attr("stroke-opacity", touches(l) ? 0.9 : (leaver ? 0.18 : 0.4));
     })
     .each(function(l) {
@@ -56,7 +60,8 @@ r2d3.onRender(function(data, svg, width, height, options) {
       return g;
     })
     .attr("transform", function(n) { return "translate(" + x(n.index) + "," + base + ")"; })
-    .on("click", function(n) {
+    .on("click", function() {
+      var n = d3.select(this).datum();
       if (window.Shiny && options.input_id) {
         Shiny.setInputValue(options.input_id, n.id, {priority: "event"});
       }

@@ -70,8 +70,9 @@ stand_ins <- function(leaver, tables, projects_eff) {
 
   rows <- purrr::map(setdiff(rownames(m), leaver), \(e) {
     b <- m[e, ]
-    shared <- names(sort(w^2 * a * b, decreasing = TRUE))[order(-(w^2 * a * b))]
-    shared <- shared[(a * b)[shared] > 0]
+    strength <- w^2 * a * b
+    shared <- names(strength)[order(-strength)]
+    shared <- shared[strength[shared] > 0]
     gap <- names(sort(w * (a > b) * a, decreasing = TRUE))
     gap <- gap[(a > b)[gap]]
     dplyr::tibble(
