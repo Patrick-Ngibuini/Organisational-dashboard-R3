@@ -11,7 +11,8 @@ NODE_TYPES <- c("employee", "group", "skill", "project", "company", "department"
 # A few meaningful views instead of seven checkboxes.
 NODE_PRESETS <- list(
   "People and projects" = c("employee", "group", "project"),
-  "Partners" = c("project", "company", "department", "contact"),
+  # Groups too, so a partner's view shows which of our groups the projects belong to (Q2).
+  "Partners" = c("group", "project", "company", "department", "contact"),
   "People and skills" = c("employee", "group", "skill"),
   "Everything" = NODE_TYPES
 )
@@ -168,10 +169,10 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
       types <- NODE_PRESETS[[input$view %||% names(NODE_PRESETS)[1]]]
       g$nodes <- dplyr::filter(g$nodes, type %in% types)
       g$edges <- dplyr::filter(g$edges, from %in% g$nodes$id, to %in% g$nodes$id)
-      # A company only touches its departments, so its ego view goes 3 steps:
-      # company -> departments -> contacts -> projects.
+      # A company only touches its departments, so its ego view follows the chain
+      # company -> departments -> contacts -> projects -> research groups (Q2).
       centre <- ego_center()
-      ego_graph(g, centre, order = if (startsWith(centre %||% "", "comp:")) 3 else 1)
+      if (startsWith(centre %||% "", "comp:")) company_ego(g, centre) else ego_graph(g, centre)
     })
 
     output$view_label <- renderText({
@@ -248,9 +249,16 @@ mod_network_server <- function(id, tables, projects_eff, filtered_graph, selecte
         dplyr::mutate(other = ifelse(from == id, to, from)) |>
         dplyr::left_join(dplyr::select(g$nodes, id, label), by = c("other" = "id"))
 
+      # Q2: for a company, also list everything it reaches us through.
+      reach <- if (startsWith(id, "comp:")) company_reach(g, id)
+
       tagList(
         h5(sub("^[a-z]+:", "", id)),
         tags$dl(purrr::imap(fields, \(v, k) tagList(tags$dt(k), tags$dd(v)))),
+        if (!is.null(reach)) tagList(
+          h6("Connected to us through"),
+          tags$dl(purrr::imap(reach, \(v, k) tagList(tags$dt(k), tags$dd(paste(v, collapse = ", ")))))
+        ),
         h6(sprintf("Connections (%d)", nrow(links))),
         tags$ul(purrr::pmap(links, \(type, label, attr, ...) {
           tags$li(tags$b(label), " – ", type, if (!is.na(attr)) paste0(" (", attr, ")"))

@@ -81,6 +81,31 @@ test_that("timeline_table keeps dated projects and applies group, period and sel
   expect_equal(sel$acronym[sel$selected], "XAICARE")
 })
 
+# Q4 acceptance criterion (docs/Asking_right_questions.pdf).
+test_that("Q4: group SET and period 2023-2026 show WARMWIJK and SENSEHOME, not ENERGYCOMM", {
+  testServer(
+    mod_projects_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = reactive("SET"), period = reactive(as.Date(c("2023-01-01", "2026-12-31"))),
+                status_filter = reactive(STATUSES)),
+    {
+      d <- timeline_data()
+      expect_setequal(d$acronym, c("WARMWIJK", "SENSEHOME"))
+      expect_false("ENERGYCOMM" %in% d$acronym)
+      # Bars run from start to end date.
+      expect_equal(d$start_date[d$acronym == "WARMWIJK"], as.Date("2023-09-01"))
+      expect_equal(d$end_date[d$acronym == "WARMWIJK"], as.Date("2026-02-28"))
+      expect_equal(d$start_date[d$acronym == "SENSEHOME"], as.Date("2024-01-01"))
+      expect_equal(d$end_date[d$acronym == "SENSEHOME"], as.Date("2025-12-31"))
+      expect_true(nchar(output$timeline) > 0)
+    }
+  )
+  # ENERGYCOMM is a SET project; only the period hides it (it ended in 2022).
+  all_set <- timeline_table(pe, tables$funds_group, group = "SET")
+  expect_true("ENERGYCOMM" %in% all_set$acronym)
+  expect_equal(all_set$end_date[all_set$acronym == "ENERGYCOMM"], as.Date("2022-12-31"))
+})
+
 test_that("timeline renders and follows selected_node", {
   sel <- reactiveVal(NULL)
   testServer(
