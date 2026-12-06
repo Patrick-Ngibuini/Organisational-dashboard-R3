@@ -26,15 +26,22 @@ test_that("stand_ins ranks colleagues by weighted cosine similarity", {
 })
 
 test_that("stand_ins lists shared skills strongest first", {
-  m <- skill_vectors(tables$has_skill, tables$employee)
-  w <- skill_weights(m)
-  s <- stand_ins(bram, tables, pe)
-  for (i in seq_len(nrow(s))) {
-    strength <- w^2 * m[bram, ] * m[s$email[i], ]
-    expected <- utils::head(names(strength)[order(-strength)][sort(strength, decreasing = TRUE) > 0], 3)
-    got <- if (s$shared[i] == "") character() else sub(" \\([a-z]+\\)$", "", strsplit(s$shared[i], ", ")[[1]])
-    expect_equal(got, expected, info = s$email[i])
-  }
+  # In the seed no two people share more than two skills, so the order is
+  # checked on a small made-up team: both hold Alpha (basic), Beta (expert)
+  # and Gamma (intermediate), so strongest first is Beta, Gamma, Alpha.
+  lvl <- \(x) factor(x, levels = SKILL_LEVELS, ordered = TRUE)
+  team <- list(
+    employee = tibble::tibble(email = c("lea@x.org", "max@x.org"), first_name = c("Lea", "Max"),
+                              last_name = "Test", active = TRUE),
+    has_skill = tibble::tibble(employee = rep(c("lea@x.org", "max@x.org"), each = 3),
+                               skill = rep(c("Alpha", "Beta", "Gamma"), 2),
+                               level = lvl(rep(c("basic", "expert", "intermediate"), 2))),
+    member_of = tibble::tibble(employee = c("lea@x.org", "max@x.org"), research_group = "DSAI",
+                               percentage = 100),
+    works_on = tibble::tibble(employee = character(), project = character(), role = character())
+  )
+  s <- stand_ins("lea@x.org", team, tibble::tibble(acronym = character(), eff_status = character()))
+  expect_equal(s$shared, "Beta (expert), Gamma (intermediate), Alpha (basic)")
 })
 
 test_that("similarity is symmetric", {
