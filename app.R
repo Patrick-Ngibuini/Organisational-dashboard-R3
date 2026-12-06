@@ -10,35 +10,44 @@ for (f in list.files(here::here("R"), pattern = "\\.R$", full.names = TRUE)) sou
 
 # Load data once, outside `server`. On the first start the SQLite database is
 # built from data/seed.json, which is not in the repository (see README, "Data").
+# Import (R/mod_data.R) replaces the database and calls load_app_data() again;
+# `ui` is a function so every page load builds its choices from the current data.
+db_path <- here::here("db", "app.sqlite")
 seed_path <- here::here("data", "seed.json")
-con <- db_connect()
-if (!db_has_data(con)) {
-  if (!file.exists(seed_path)) {
-    stop("data/seed.json is missing. Copy the course dataset (seed.json) into the ",
-         "data/ folder and start the app again. See README, section 'Data'.", call. = FALSE)
+
+load_app_data <- function() {
+  con <- db_connect(db_path)
+  on.exit(DBI::dbDisconnect(con))
+  if (!db_has_data(con)) {
+    if (!file.exists(seed_path)) {
+      stop("data/seed.json is missing. Copy the course dataset (seed.json) into the ",
+           "data/ folder and start the app again. See README, section 'Data'.", call. = FALSE)
+    }
+    import_seed(con, seed_path)
   }
-  import_seed(con, seed_path)
+  tables <- read_all(con)
+  active_staff <- tables$employee |> filter(active) |> arrange(last_name)
+  list(
+    tables = tables,
+    period_default = range(c(tables$project$start_date, tables$project$end_date), na.rm = TRUE),
+    group_choices = tables$research_group$abbreviation,
+    programmes = sort(unique(na.omit(tables$project$funding_programme))),
+    project_choices = sort(tables$project$acronym[tables$project$status != "rejected"]),
+    skill_categories = sort(unique(na.omit(tables$skill$category))),
+    path_choices = path_people(tables),
+    people_choices = setNames(active_staff$email, paste(active_staff$first_name, active_staff$last_name)),
+    kpi_years = tables$project |>
+      transmute(year = year(coalesce(start_date, application_date))) |>
+      pull(year) |> range(na.rm = TRUE)
+  )
 }
-tables <- read_all(con)
-DBI::dbDisconnect(con)
+app_data <- load_app_data()
 
 # The reactive in `server` is called projects_eff (as in the diagram) and would
 # shadow the function of the same name, so keep a handle on the function.
 compute_projects_eff <- projects_eff
 
-period_default <- range(c(tables$project$start_date, tables$project$end_date), na.rm = TRUE)
-group_choices <- tables$research_group$abbreviation
-programmes <- sort(unique(na.omit(tables$project$funding_programme)))
-project_choices <- sort(tables$project$acronym[tables$project$status != "rejected"])
-skill_categories <- sort(unique(na.omit(tables$skill$category)))
-active_staff <- tables$employee |> filter(active) |> arrange(last_name)
-path_choices <- path_people(tables)
-people_choices <- setNames(active_staff$email, paste(active_staff$first_name, active_staff$last_name))
-kpi_years <- tables$project |>
-  transmute(year = year(coalesce(start_date, application_date))) |>
-  pull(year) |> range(na.rm = TRUE)
-
-ui <- page_navbar(
+ui <- function(request) with(app_data, page_navbar(
   title = tagList(bsicons::bs_icon("diagram-3-fill"), "R3 ReE Research Network"),
   window_title = "R3 ReE Research Network",
   id = "main_tab",
@@ -72,10 +81,20 @@ ui <- page_navbar(
   nav_panel(tagList(bsicons::bs_icon("speedometer2"), "Overview"), value = "Overview", mod_kpis_ui("kpis", kpi_years)),
   nav_panel(tagList(bsicons::bs_icon("share"), "Network"), value = "Network", mod_network_ui("network", project_choices, path_choices)),
   nav_panel(tagList(bsicons::bs_icon("kanban"), "Projects"), value = "Projects", mod_projects_ui("projects", programmes)),
-  nav_panel(tagList(bsicons::bs_icon("people"), "People"), value = "People", mod_people_ui("people", skill_categories, people_choices))
-)
+  nav_panel(tagList(bsicons::bs_icon("people"), "People"), value = "People", mod_people_ui("people", skill_categories, people_choices)),
+  nav_spacer(),
+  nav_item(mod_data_ui("data"))
+))
 
 server <- function(input, output, session) {
+  tables <- app_data$tables
+
+  # After an import: read the new database and reload the page with it.
+  mod_data_server("data", db_path, on_import = function() {
+    app_data <<- load_app_data()
+    session$reload()
+  })
+
   projects_eff <- reactive({
     req(input$ref_date)
     compute_projects_eff(tables$project, tables$funds_group, input$ref_date)

@@ -94,8 +94,12 @@ bslib, visNetwork, plotly, DT, r2d3, igraph, RSQLite, dplyr, writexl, testthat,
    On the first start the app builds the database `db/app.sqlite` from
    `data/seed.json`. Later starts read the database directly.
 
-To rebuild the database from the JSON (for example after replacing
-`seed.json`), delete `db/app.sqlite` and start the app again.
+To load other data, use **Import / export** at the right of the navbar: export
+saves everything as a JSON file in the `seed.json` format, import replaces all
+data with such a file. The import is checked first and only replaces the
+database when the whole file is valid; then the page reloads with the new data.
+To go back to the course dataset, import `data/seed.json`, or delete
+`db/app.sqlite` and start the app again.
 
 ### Tests
 
@@ -152,7 +156,9 @@ with 8 departments, 15 external contacts and about 150 relations.
    the what-if simulation, partner runway and collaboration suggestions;
    `R/search.R` does the expert search.
 
-`export_seed()` writes the database back in exactly the `seed.json` format.
+`export_seed()` writes the database back in exactly the `seed.json` format;
+`replace_database()` imports a file into a scratch database and only swaps it in
+when it is valid. Both are behind **Import / export** in the navbar.
 
 ## Decisions
 
@@ -178,9 +184,8 @@ with 8 departments, 15 external contacts and about 150 relations.
   box, and highlights can be updated without redrawing. igraph does the graph
   calculations (shortest path, communities).
 - **Differences from the assignment brief** — the app starts with
-  `shiny::runApp()` instead of `docker compose up`; JSON import and export exist
-  as functions (`import_seed()`, `export_seed()`) but not yet as buttons in the
-  app, and there are no edit forms; the search is keyword-based rather than
+  `shiny::runApp()` instead of `docker compose up`; there are no edit forms
+  (data changes go through JSON import); the search is keyword-based rather than
   semantic, and the grounded chat (optional in the brief) is not built.
 
 ## Project layout
@@ -188,7 +193,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 | Path | Purpose |
 |---|---|
 | `app.R` | Loads the data once, builds the page (navbar, sidebar) and wires the tabs |
-| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()` |
+| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()`, `replace_database()` |
 | `R/read.R` | `read_*()` functions: one clean table per node and edge type |
 | `R/validate.R` | Business-rule checks, `validate_data()` |
 | `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `node_details()` |
@@ -200,6 +205,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 | `R/mod_network.R` | Network tab |
 | `R/mod_projects.R` | Projects tab |
 | `R/mod_people.R` | People tab |
+| `R/mod_data.R` | Import / export dialog (navbar) |
 | `www/arc_diagram.js` | D3 arc diagram used on the People tab (through r2d3) |
 | `tests/testthat/` | Unit and server tests |
 | `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
