@@ -43,6 +43,17 @@ test_that("yearly budgets add up to the card budget, approvals to the approved c
   expect_equal(one_group$cards$contacts, 5)
 })
 
+test_that("Q11 acceptance: SET in 2023-2025", {
+  # docs/questions_Q9-Q11.md: EUR 530,000, 2 approved, 5 contacts; WARMWIJK in
+  # 2023, SENSEHOME in 2024, nothing in 2025.
+  k <- kpi(group = "SET", year_range = c(2023L, 2025L))
+  expect_equal(unlist(k$cards), c(budget = 530000, approved = 2, contacts = 5))
+  expect_equal(k$years$year, 2023:2025)
+  expect_equal(k$years$budget, c(320000, 210000, 0))
+  expect_equal(k$years$approved, c(2, 0, 0))
+  expect_equal(k$projects$acronym, c("WARMWIJK", "SENSEHOME"))
+})
+
 test_that("overview outputs render and the report downloads", {
   testServer(
     mod_kpis_server,

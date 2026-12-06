@@ -193,6 +193,22 @@ test_that("shortest_path_steps follows the chosen path definition", {
   expect_false(shortest_path_steps(g, an, "emp:nobody@example.org", "fewest")$found)
 })
 
+test_that("Q9 acceptance: An Claes to Anke Janssens", {
+  # docs/questions_Q9-Q11.md: fewest steps goes through the group and its funding,
+  # shared projects only (and closest ties) through XAICARE, Ilse and SENIORLINK.
+  g <- build_graph(tables, pe)
+  an <- "emp:an.claes@example.org"; anke <- "con:a.janssens@kesselberg.example"
+  fewest <- shortest_path_steps(g, an, anke, "fewest")
+  expect_equal(c(fewest$steps$from, fewest$steps$to[3]), c("An Claes", "DSAI", "CITYPULSE", "Anke Janssens"))
+  expect_equal(fewest$steps$relation,
+               c("member_of: 100%", "funds_group: 180000", "participates_in: funding_partner"))
+  for (mode in c("projects", "weighted")) {
+    r <- shortest_path_steps(g, an, anke, mode)
+    expect_equal(c(r$steps$from, r$steps$to[4]),
+                 c("An Claes", "XAICARE", "Ilse Mertens", "SENIORLINK", "Anke Janssens"))
+  }
+})
+
 test_that("rejected projects are never used in a path", {
   g <- build_graph(tables, pe)
   r <- shortest_path_steps(g, "emp:an.claes@example.org", "con:a.janssens@kesselberg.example", "fewest")

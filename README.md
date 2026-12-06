@@ -61,7 +61,11 @@ one colour per research group, one per project status.
 
 How the inputs, calculations and outputs connect is drawn in
 [`docs/app_diagram.mmd`](docs/app_diagram.mmd) (Mermaid). Each output in the
-diagram is tagged with the question it answers (Q1–Q11).
+diagram is tagged with the question it answers (Q1–Q11). Q1–Q8 come from
+[`docs/Asking_right_questions.pdf`](docs/Asking_right_questions.pdf); Q9
+(shortest path), Q10 (skills in use and idle holders) and Q11 (KPIs and the
+Excel report) were added while building and are written up in the same
+format in [`docs/questions_Q9-Q11.md`](docs/questions_Q9-Q11.md).
 
 ## How to run
 
@@ -209,7 +213,8 @@ when it is valid. Both are behind **Import / export** in the navbar.
 | `www/arc_diagram.js` | D3 arc diagram used on the People tab (through r2d3) |
 | `tests/testthat/` | Unit and server tests |
 | `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
-| `docs/Asking_right_questions.pdf` | Our analysis questions (Q1–Q11) |
+| `docs/Asking_right_questions.pdf` | Our analysis questions (Q1–Q8): users, stories, acceptance criteria |
+| `docs/questions_Q9-Q11.md` | Addendum: Q9–Q11 and story S9, in the same format |
 | `data/build_csv.py` | Course script that flattens `seed.json` into CSVs (not used by the app) |
 
 Each tab is a Shiny *module*: the UI and server code of one tab live together in
