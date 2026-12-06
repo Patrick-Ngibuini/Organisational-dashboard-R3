@@ -29,7 +29,7 @@ dates and flags every record that needs correcting.
 ## What the app shows, and why
 
 The app opens on those three questions and every screen exists to answer one
-of them, or to go one step deeper. Eleven views in five tabs:
+of them, or to go one step deeper. Twelve views in five tabs:
 
 | Tab | What you see | Why it is there |
 |---|---|---|
@@ -41,6 +41,7 @@ of them, or to go one step deeper. Eleven views in five tabs:
 | **Projects** · Timeline | Dated projects per research group, coloured by real status, with a “today” line at the reference date | When things run and overlap |
 | **Projects** · Budget split | Budget per research group, stacked by project, each block named | Budget lives on the funding edges, so a project funded by two groups is split correctly |
 | **Projects** · Status check | Every project whose stored status contradicts its dates: stored and real status side by side, the correction and the reason, and an **Apply** button per row (approve or reject for a submitted project whose start has passed) that writes the new status to the database after a confirmation | The trust goal: what to correct in the source data, and correcting it in one click (Q3) |
+| **Projects** · Edit project | A form to add, change or delete a project: its fields and dates, the budget per research group, and the team (responsible, researchers, support). A project selected elsewhere opens here; saving checks the business rules first, then the app reloads on the project | Keeping the records right in the app, so the answers on the other tabs can be trusted |
 | **People** · Who could step in | Arc diagram of who shares projects, and the best stand-ins for a person: match in %, what they already know and what they would need to learn | If someone leaves: which knowledge is lost and who can take over |
 | **People** · Skills | A list of the skills held by few people and who holds them (Q5), next to one bar per skill: holders on a running project coloured by research group, holders on no running project in grey (Q10); one category filter | Where knowledge is fragile, where it is needed now, and which expertise sits idle |
 | **People** · Free staff | For the research groups in the sidebar: one bar per person up to the planned end of their last running or approved project, with the end of a look-ahead window (1–12 months) marked, and a table of who is free by then and their next project | Question 8: who becomes available in the coming months, based on planned end dates |
@@ -130,6 +131,10 @@ database when the whole file is valid; then the page reloads with the new data.
 To go back to the course dataset, import `data/seed.json`, or delete
 `db/app.sqlite` and start the app again.
 
+To change one project, use **Projects · Edit project** (or Apply on the Status
+check for its status). Changes are written to `db/app.sqlite` straight away;
+export first if you want to keep the data as it was.
+
 ### Tests
 
 ```r
@@ -212,21 +217,29 @@ when it is valid. Both are behind **Import / export** in the navbar.
 - **visNetwork** for the graph — click, double-click, hover and zoom out of the
   box, and highlights can be updated without redrawing. igraph does the graph
   calculations (shortest path, communities).
-- **Correct a status in place, not a general edit form.** The Status check
-  can write the status its dates give (or approve / reject a submitted
-  project) to the database; it asks first and the app reloads afterwards, like
-  an import. The status written is the one at the sidebar's reference date.
-- **Differences from the assignment brief** — there are no general edit forms
-  (other data changes go through JSON import; a status can be corrected on the
-  Status check); the search is keyword-based rather than
-  semantic, and the grounded chat (optional in the brief) is not built.
+- **Edit forms for projects, the rest through import.** Projects are what
+  goes out of date (status, dates, team, budget), so they get a form:
+  Projects · Edit project adds, changes or deletes one, with its funding and
+  team. `save_project()` writes it in one transaction and runs
+  `validate_data()` before it commits, so a change that breaks a business rule
+  (end before start, two people responsible) changes nothing and says why.
+  Saving reloads the app, like an import, because every tab reads the data
+  once. The acronym of an existing project cannot be changed (other tables
+  refer to it), and a project's external contacts are not edited in the form.
+  The Status check can also write the status its dates give (or approve /
+  reject a submitted project); the status written is the one at the sidebar's
+  reference date.
+- **Differences from the assignment brief** — only projects have an edit
+  form (people, companies, contacts and skills change through JSON import);
+  the search is keyword-based rather than semantic, and the grounded chat
+  (optional in the brief) is not built.
 
 ## Project layout
 
 | Path | Purpose |
 |---|---|
 | `app.R` | Loads the data once, builds the page (navbar, sidebar) and wires the tabs |
-| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()`, `replace_database()`, `set_project_status()` |
+| `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()`, `replace_database()`, `set_project_status()`, `save_project()`, `delete_project()` |
 | `R/read.R` | `read_*()` functions: one clean table per node and edge type |
 | `R/validate.R` | Business-rule checks, `validate_data()` |
 | `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `company_ego()`, `node_details()` |
@@ -237,6 +250,7 @@ when it is valid. Both are behind **Import / export** in the navbar.
 | `R/mod_kpis.R` | Overview tab |
 | `R/mod_network.R` | Network tab |
 | `R/mod_projects.R` | Projects tab |
+| `R/mod_edit.R` | Projects · Edit project: the project form |
 | `R/mod_people.R` | People tab |
 | `R/mod_data.R` | Import / export dialog (navbar) |
 | `www/arc_diagram.js` | D3 arc diagram used on the People tab (through r2d3) |

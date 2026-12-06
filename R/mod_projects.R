@@ -2,6 +2,7 @@
 # Built: status_check() -> check_table (Q3), budget_split() -> budget_bar (Q6),
 # timeline_data() -> timeline (Q4). An Apply button on a Status check row asks
 # for confirmation, writes the new status to the database and reloads the app.
+# Edit project is its own module (R/mod_edit.R).
 
 #' Apply buttons for one Status check row (HTML, for a table with escape = FALSE)
 #'
@@ -25,6 +26,7 @@ mod_projects_ui <- function(id, programmes) {
   ns <- NS(id)
   # One view at a time, so each chart can use the full height of the window.
   navset_card_tab(
+    id = ns("view"),
     height = "calc(100vh - 120px)",
     full_screen = TRUE,
     nav_panel(
@@ -43,7 +45,8 @@ mod_projects_ui <- function(id, programmes) {
       "Status check",
       uiOutput(ns("check_title")),
       DT::DTOutput(ns("check_table"))
-    )
+    ),
+    nav_panel("Edit project", value = "edit", mod_edit_ui(ns("edit")))
   )
 }
 
@@ -56,13 +59,24 @@ mod_projects_ui <- function(id, programmes) {
 #' @param ref_date Reactive: the sidebar's reference date, drawn as "today" on the timeline.
 #' @param db_path The app database that Apply writes to; `NULL` shows the
 #'   Status check without Apply buttons.
-#' @param on_change Function called after a status was written, to reload the
-#'   app with the new data (app.R).
+#' @param on_change Function called after the database changed (a status
+#'   applied, a project saved or deleted), to reload the app with the new data
+#'   (app.R); takes the acronym to reopen in Edit project, or nothing.
+#' @param nav_request reactiveVal: a request with `$edit` opens Edit project on
+#'   that project.
 mod_projects_server <- function(id, tables, projects_eff, selected_node, group, period, status_filter,
                                 ref_date = reactive(Sys.Date()), db_path = NULL,
-                                on_change = function() NULL) {
+                                on_change = function(edit = NULL) NULL, nav_request = reactiveVal(NULL)) {
   moduleServer(id, function(input, output, session) {
     ns <- session$ns
+
+    # Edit project needs the database; without one the view stays empty.
+    if (!is.null(db_path)) {
+      mod_edit_server("edit", tables, db_path, on_change, selected_node, nav_request)
+    }
+    observeEvent(nav_request(), {
+      if (!is.null(nav_request()$edit)) nav_select("view", "edit")
+    })
     # Projects whose stored status contradicts their dates, with the correction.
     status_check <- reactive(status_check_table(projects_eff()))
 

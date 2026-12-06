@@ -340,6 +340,94 @@ set_project_status <- function(con, acronym, status) {
   invisible(old$status)
 }
 
+#' Add or change one project, with its funding and team
+#'
+#' Used by Projects > Edit project (R/mod_edit.R). Runs in one transaction and
+#' checks [validate_data()] before it commits, so a change that breaks a
+#' business rule changes nothing. The project's funding and team are replaced
+#' by the ones given; a team member who stays keeps their FTE percentage.
+#' External contacts on the project are left as they are.
+#'
+#' @param con DBI connection from [db_connect()].
+#' @param project List with `acronym`, `title`, `description`,
+#'   `funding_programme`, `status` and the four `*_date` fields (Date or NA).
+#' @param funding Tibble `research_group`, `budget`; rows with no or zero
+#'   budget are dropped.
+#' @param team Tibble `employee`, `role`.
+#' @param new `TRUE` to add a project, `FALSE` to change an existing one.
+#' @return Invisibly, the acronym.
+save_project <- function(con, project, funding, team, new = FALSE) {
+  blank <- \(x) is.null(x) || length(x) == 0 || is.na(x) || !nzchar(trimws(x))
+  text <- \(x) if (blank(x)) NA_character_ else trimws(as.character(x))
+  day <- \(x) if (is.null(x) || length(x) == 0 || is.na(x)) NA_character_ else format(as.Date(x))
+  acronym <- text(project$acronym)
+  funding <- dplyr::filter(funding, !is.na(budget), budget > 0)
+
+  errors <- c(
+    if (is.na(acronym)) "The acronym is empty.",
+    if (blank(project$title)) "The title is empty.",
+    if (!isTRUE(project$status %in% STATUSES)) "Choose a status.",
+    if (sum(team$role == "responsible") > 1) "A project has at most one responsible person.",
+    if (any(!team$role %in% WORKS_ON_ROLES)) "Unknown team role.",
+    if (anyDuplicated(team$employee)) {
+      paste0(paste(unique(team$employee[duplicated(team$employee)]), collapse = ", "),
+             " is in the team twice; give each person one role.")
+    }
+  )
+  if (!is.na(acronym)) {
+    exists <- nrow(DBI::dbGetQuery(con, "SELECT 1 FROM project WHERE acronym = ?",
+                                   params = list(acronym))) > 0
+    if (new && exists) errors <- c(errors, paste0("A project called ", acronym, " already exists."))
+    if (!new && !exists) errors <- c(errors, paste0("No project called ", acronym, "."))
+  }
+  if (length(errors) > 0) stop(paste(errors, collapse = "\n"), call. = FALSE)
+
+  values <- list(text(project$title), text(project$description), text(project$funding_programme),
+                 project$status, day(project$application_date), day(project$approval_date),
+                 day(project$start_date), day(project$end_date), acronym)
+  DBI::dbWithTransaction(con, {
+    if (new) {
+      DBI::dbExecute(con, "INSERT INTO project (title, description, funding_programme, status,
+                             application_date, approval_date, start_date, end_date, acronym)
+                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", params = values)
+    } else {
+      DBI::dbExecute(con, "UPDATE project SET title = ?, description = ?, funding_programme = ?,
+                             status = ?, application_date = ?, approval_date = ?, start_date = ?,
+                             end_date = ? WHERE acronym = ?", params = values)
+    }
+    DBI::dbExecute(con, "DELETE FROM funds_group WHERE project = ?", params = list(acronym))
+    if (nrow(funding) > 0) {
+      DBI::dbAppendTable(con, "funds_group", data.frame(
+        project = acronym, research_group = funding$research_group, budget = as.integer(funding$budget)))
+    }
+    old_fte <- DBI::dbGetQuery(con, "SELECT employee, fte_percentage FROM works_on WHERE project = ?",
+                               params = list(acronym))
+    DBI::dbExecute(con, "DELETE FROM works_on WHERE project = ?", params = list(acronym))
+    if (nrow(team) > 0) {
+      DBI::dbAppendTable(con, "works_on", data.frame(
+        employee = team$employee, project = acronym, role = team$role,
+        fte_percentage = old_fte$fte_percentage[match(team$employee, old_fte$employee)]))
+    }
+    res <- validate_data(read_all(con))
+    if (length(res$errors) > 0) stop(paste(res$errors, collapse = "\n"), call. = FALSE)
+  })
+  invisible(acronym)
+}
+
+#' Delete a project with its funding, team and contacts
+#'
+#' @param con DBI connection from [db_connect()] (foreign keys on, so the
+#'   project's edges are deleted with it).
+#' @param acronym The project.
+delete_project <- function(con, acronym) {
+  # Checked first: with cascading deletes the count dbExecute() returns is not
+  # the number of projects deleted.
+  exists <- DBI::dbGetQuery(con, "SELECT 1 FROM project WHERE acronym = ?", params = list(acronym))
+  if (nrow(exists) == 0) stop("No project called ", acronym, call. = FALSE)
+  DBI::dbExecute(con, "DELETE FROM project WHERE acronym = ?", params = list(acronym))
+  invisible(acronym)
+}
+
 #' Export the database in the seed format
 #'
 #' @param con DBI connection.

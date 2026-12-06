@@ -95,10 +95,12 @@ ui <- function(request) with(app_data, page_navbar(
 server <- function(input, output, session) {
   tables <- app_data$tables
 
-  # After an import or a status correction: read the database again and reload
-  # the page with it.
-  reload_data <- function() {
+  # After an import, a status correction or a project edit: read the database
+  # again and reload the page with it. `edit` reopens Projects > Edit project on
+  # that project after the reload (through ?edit= in the address).
+  reload_data <- function(edit = NULL) {
     app_data <<- load_app_data()
+    if (!is.null(edit)) updateQueryString(paste0("?edit=", utils::URLencode(edit, reserved = TRUE)), mode = "replace")
     session$reload()
   }
   mod_data_server("data", db_path, on_import = reload_data)
@@ -133,11 +135,21 @@ server <- function(input, output, session) {
     nav_select("main_tab", r$tab)
   })
 
+  # ?edit=ACRONYM (set by reload_data()) opens that project in Edit project once;
+  # the parameter is then dropped so a manual reload starts normally.
+  observe({
+    edit <- parseQueryString(session$clientData$url_search %||% "")$edit
+    if (!is.null(edit)) {
+      updateQueryString("?", mode = "replace")
+      nav_request(list(tab = "Projects", edit = edit))
+    }
+  }) |> bindEvent(session$clientData$url_search, once = TRUE)
+
   mod_start_server("start", tables, projects_eff, selected_node, nav_request)
   mod_kpis_server("kpis", tables, projects_eff, filtered_graph, group, ref_date, selected_node, nav_request)
   mod_network_server("network", tables, projects_eff, filtered_graph, selected_node, ref_date, nav_request)
   mod_projects_server("projects", tables, projects_eff, selected_node, group, period, status_filter, ref_date,
-                      db_path = db_path, on_change = reload_data)
+                      db_path = db_path, on_change = reload_data, nav_request = nav_request)
   mod_people_server("people", tables, projects_eff, selected_node, group, ref_date)
 }
 

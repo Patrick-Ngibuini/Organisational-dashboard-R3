@@ -37,6 +37,9 @@ flowchart LR
     E_kcs{{"input$show_contact"}}
     E_fix{{"input$apply (Status check)"}}
     E_fixc{{"input$confirm_apply"}}
+    I_ep(["input$project · form fields (Edit project)"])
+    E_save{{"input$save"}}
+    E_del{{"input$delete · confirm_delete"}}
   end
 
   subgraph SERVER["Server logic"]
@@ -61,6 +64,10 @@ flowchart LR
     O_imp[/"observeEvent: import file, reload app"/]
     O_fix[/"observeEvent: ask to confirm correction"/]
     O_fixw[/"observeEvent: write status, reload app"/]
+    O_ep[/"observeEvent: open selected or requested project"/]
+    O_save[/"observeEvent: save_project(), reload app"/]
+    O_del[/"observeEvent: delete_project(), reload app"/]
+    R_cur("current() · Edit project")
     R_search("expert_search() · debounced")
     R_kc("key_contacts()")
     R_ego("ego_graph() · company_ego()")
@@ -105,6 +112,7 @@ flowchart LR
     P_dl["output$download_report · Q11"]
     P_exp["output$export (JSON)"]
     P_imp["output$import_status"]
+    P_form["output$form · output$message (Edit project)"]
     P_head["output$headline"]
     P_part["output$partner_table"]
     P_lh["output$leave_headline"]
@@ -180,6 +188,20 @@ flowchart LR
   E_fixc -.->|trigger| O_fixw
   O_fix --> O_fixw
   O_fixw ==>|writes| D_seed
+
+  %% Edit project (Projects tab); a reload with ?edit= sends a request to reopen it
+  S_sel --> O_ep
+  S_nav --> O_ep
+  O_ep ==>|updates| I_ep
+  D_seed --> R_cur
+  I_ep --> R_cur
+  R_cur --> P_form
+  E_save -.->|trigger| O_save
+  I_ep --> O_save
+  O_save ==>|writes| D_seed
+  O_save --> P_form
+  E_del -.->|trigger| O_del
+  O_del ==>|writes| D_seed
 
   %% Q4 timeline
   R_eff --> R_tl
@@ -296,13 +318,13 @@ flowchart LR
   classDef observer fill:#ede9fe,stroke:#6d28d9,color:#111
   classDef state fill:#fce7f3,stroke:#be185d,color:#111
   classDef output fill:#ffffff,stroke:#111,color:#111
-  class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr,I_minp,I_file widget
-  class E_ask,E_show,E_net,E_pr,E_ck,E_arc,E_kc,E_kcs,E_fix,E_fixc event
+  class I_ref,I_stat,I_per,I_grp,I_q,I_view,I_col,I_cat,I_maxh,I_minl,I_prog,I_simp,I_send,I_sim,I_mon,I_lv,I_pa,I_pb,I_mode,I_find,I_yr,I_minp,I_file,I_ep widget
+  class E_ask,E_show,E_net,E_pr,E_ck,E_arc,E_kc,E_kcs,E_fix,E_fixc,E_save,E_del event
   class D_seed data
-  class R_eff,R_fg,R_search,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_split,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_comm conductor
-  class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_kc,O_kcs,O_hl,O_lv,O_simp,O_imp,O_fix,O_fixw observer
+  class R_eff,R_fg,R_search,R_kc,R_ego,R_chk,R_tl,R_sk,R_bud,R_sim,R_free,R_path,R_use,R_split,R_kpi,R_head,R_part,R_leave,R_stand,R_arcs,R_comm,R_cur conductor
+  class O_ask,O_show,O_nav,O_navnet,O_net,O_pr,O_ck,O_arc,O_kc,O_kcs,O_hl,O_lv,O_simp,O_imp,O_fix,O_fixw,O_ep,O_save,O_del observer
   class S_sel,S_nav state
-  class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_fchart,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_exp,P_imp,P_head,P_part,P_lh,P_stand,P_arcs output
+  class P_res,P_ppl,P_prj,P_net,P_ego,P_ct,P_ck,P_tl,P_sk,P_bud,P_sim,P_free,P_fchart,P_path,P_pnet,P_use,P_kpi,P_yrs,P_apr,P_dl,P_exp,P_imp,P_form,P_head,P_part,P_lh,P_stand,P_arcs output
   style UI_IN fill:#fdf4ff,stroke:#d946ef
   style SERVER fill:#f0fdfa,stroke:#14b8a6
   style UI_OUT fill:#fff7ed,stroke:#f97316
