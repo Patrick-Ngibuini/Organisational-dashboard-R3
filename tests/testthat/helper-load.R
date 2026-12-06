@@ -21,3 +21,22 @@ new_db <- function(seed = seed_path) {
 }
 
 project_idx <- function(seed, acronym) which(map_chr(seed$projects, "acronym") == acronym)
+
+# File databases for the Import / export tests (replace_database(), R/mod_data.R).
+seeded_file_db <- function() {
+  path <- tempfile(fileext = ".sqlite")
+  con <- db_connect(path)
+  import_seed(con, seed_path)
+  DBI::dbDisconnect(con)
+  path
+}
+write_seed <- function(seed) {
+  path <- tempfile(fileext = ".json")
+  jsonlite::write_json(seed, path, auto_unbox = TRUE, null = "null", na = "null", digits = NA)
+  path
+}
+project_titles <- function(db) {
+  con <- db_connect(db)
+  on.exit(DBI::dbDisconnect(con))
+  sort(read_projects(con)$title)
+}

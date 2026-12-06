@@ -43,6 +43,17 @@ test_that("yearly budgets add up to the card budget, approvals to the approved c
   expect_equal(one_group$cards$contacts, 5)
 })
 
+test_that("Q11 acceptance: SET in 2023-2025", {
+  # docs/questions_Q9-Q11.md: EUR 530,000, 2 approved, 5 contacts; WARMWIJK in
+  # 2023, SENSEHOME in 2024, nothing in 2025.
+  k <- kpi(group = "SET", year_range = c(2023L, 2025L))
+  expect_equal(unlist(k$cards), c(budget = 530000, approved = 2, contacts = 5))
+  expect_equal(k$years$year, 2023:2025)
+  expect_equal(k$years$budget, c(320000, 210000, 0))
+  expect_equal(k$years$approved, c(2, 0, 0))
+  expect_equal(k$projects$acronym, c("WARMWIJK", "SENSEHOME"))
+})
+
 test_that("overview outputs render and the report downloads", {
   testServer(
     mod_kpis_server,
@@ -59,6 +70,40 @@ test_that("overview outputs render and the report downloads", {
       expect_true(nchar(output$kpi_approved) > 0)
       expect_match(as.character(output$headline$html), "On paper.*5.*projects are running. By their dates,.*1")
       expect_setequal(readxl::excel_sheets(output$download_report), c("KPIs", "Per year", "Projects"))
+    }
+  )
+})
+
+test_that("Q1: key contacts in at least N projects, selected and shown in the network", {
+  sel <- reactiveVal(NULL)
+  nav <- reactiveVal(NULL)
+  testServer(
+    mod_kpis_server,
+    args = list(tables = tables, projects_eff = reactive(pe),
+                filtered_graph = reactive(build_graph(tables, pe) |>
+                                            filter_graph(pe, status_filter = setdiff(STATUSES, "rejected"))),
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref),
+                selected_node = sel, nav_request = nav),
+    {
+      session$setInputs(year_range = c(2020L, 2026L), min_projects = 3)
+      expect_equal(key_contacts()$contact, "Anke Janssens")
+      expect_equal(key_contacts()$company, "Stad Kesselberg")
+      expect_match(key_contacts()$involvement, "CITYPULSE \\(.+\\), DOCMINE \\(.+\\), SENIORLINK \\(.+\\)")
+
+      # Nothing selected yet: the button only explains.
+      session$setInputs(show_contact = 1)
+      expect_null(nav())
+
+      session$setInputs(contacts_table_rows_selected = 1)
+      expect_equal(sel(), key_contacts()$id[1])
+      session$setInputs(show_contact = 2)
+      expect_equal(nav()$tab, "Network")
+      expect_equal(nav()$view, "Partners")
+      expect_equal(nav()$centre, key_contacts()$id[1])
+
+      session$setInputs(min_projects = 5)
+      expect_equal(nrow(key_contacts()), 0)
+      expect_null(selected_contact())
     }
   )
 })
