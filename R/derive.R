@@ -11,7 +11,8 @@
 #' @param projects Tibble from [read_projects()].
 #' @param funds_group Tibble from [read_funds_group()].
 #' @param ref_date Reference date.
-#' @return `projects` plus `eff_status`, `status_mismatch`, `mismatch_reason`,
+#' @return `projects` plus `dated_status` (the status by the dates alone, as
+#'   if approved), `eff_status`, `status_mismatch`, `mismatch_reason`,
 #'   `total_budget`, `duration_months`, `approved`.
 projects_eff <- function(projects, funds_group, ref_date = Sys.Date()) {
   ref_date <- as.Date(ref_date)
@@ -23,12 +24,15 @@ projects_eff <- function(projects, funds_group, ref_date = Sys.Date()) {
     dplyr::left_join(budgets, by = "acronym") |>
     dplyr::mutate(
       total_budget = dplyr::coalesce(total_budget, 0L),
-      eff_status = dplyr::case_when(
-        status %in% c("rejected", "draft", "submitted") ~ status,
-        is.na(start_date) | is.na(end_date) ~ status,
+      # What the dates say the status is once a project is approved (NA without dates).
+      dated_status = dplyr::case_when(
+        is.na(start_date) | is.na(end_date) ~ NA_character_,
         ref_date < start_date ~ "approved",
         ref_date <= end_date ~ "running",
         TRUE ~ "finished"
+      ),
+      eff_status = dplyr::if_else(
+        status %in% c("rejected", "draft", "submitted") | is.na(dated_status), status, dated_status
       ),
       status_mismatch = eff_status != status |
         (status %in% c("approved", "submitted") & !is.na(start_date) & start_date < ref_date),
@@ -56,6 +60,8 @@ projects_eff <- function(projects, funds_group, ref_date = Sys.Date()) {
 #' @param projects_eff Result of [projects_eff()].
 #' @return The mismatching projects, earliest start first: `acronym`, stored
 #'   `status`, `eff_status`, `correction` (what to set the status to),
+#'   `fix_to` (list column: the statuses the Status check offers to write;
+#'   approving a project whose start has passed gives its status by the dates),
 #'   `mismatch_reason`, `start_date`, `end_date`.
 status_check_table <- function(projects_eff) {
   projects_eff |>
@@ -65,6 +71,9 @@ status_check_table <- function(projects_eff) {
       acronym, status, eff_status,
       correction = ifelse(eff_status != status, paste0("set status to ", eff_status),
                           "approve or reject it, or move the start date"),
+      fix_to = purrr::pmap(list(status, eff_status, dated_status), \(s, e, d) {
+        if (e != s) e else c(d[!is.na(d)], "rejected")
+      }),
       mismatch_reason, start_date, end_date
     )
 }

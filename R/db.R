@@ -321,6 +321,25 @@ replace_database <- function(seed, db_path = here::here("db", "app.sqlite")) {
   invisible(result)
 }
 
+#' Set the stored status of one project
+#'
+#' Used by "Apply" on the Status check (R/mod_projects.R). Only the status
+#' column changes; the dates and all edges stay as they are.
+#'
+#' @param con DBI connection from [db_connect()].
+#' @param acronym The project.
+#' @param status New status, one of `STATUSES`.
+#' @return Invisibly, the old status.
+set_project_status <- function(con, acronym, status) {
+  if (length(status) != 1 || !status %in% STATUSES) {
+    stop("Unknown status: ", paste(status, collapse = ", "), call. = FALSE)
+  }
+  old <- DBI::dbGetQuery(con, "SELECT status FROM project WHERE acronym = ?", params = list(acronym))
+  if (nrow(old) != 1) stop("No project called ", acronym, call. = FALSE)
+  DBI::dbExecute(con, "UPDATE project SET status = ? WHERE acronym = ?", params = list(status, acronym))
+  invisible(old$status)
+}
+
 #' Export the database in the seed format
 #'
 #' @param con DBI connection.

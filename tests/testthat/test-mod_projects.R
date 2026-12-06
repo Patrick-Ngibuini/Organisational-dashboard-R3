@@ -133,3 +133,75 @@ test_that("budget_split_table hides rejected projects by default", {
   expect_equal(by_group$research_group, c("DSAI", "SET", "HCD"))  # sorted by total
   expect_equal(by_group$b, c(740000, 210000, 90000))
 })
+
+# Q3: each wrong status can be corrected from the Status check.
+test_that("status_check_table offers the statuses to write", {
+  chk <- status_check_table(pe)
+  fix <- setNames(chk$fix_to, chk$acronym)
+  expect_equal(fix$WARMWIJK, "finished")
+  expect_equal(fix$SENIORLINK, "running")
+  expect_equal(fix$AIAUDIT, c("running", "rejected"))  # submitted, start passed: approve or reject
+  expect_match(fix_buttons_html("AIAUDIT", "submitted", fix$AIAUDIT, "projects-apply"),
+               "Approve [(]running[)].*Reject")
+  expect_match(fix_buttons_html("WARMWIJK", "running", "finished", "projects-apply"),
+               'data-status="finished".*Set to finished')
+})
+
+test_that("set_project_status changes only the status and refuses bad input", {
+  con <- new_db()
+  on.exit(DBI::dbDisconnect(con))
+  expect_equal(set_project_status(con, "CITYPULSE", "finished"), "running")
+  p <- read_projects(con)
+  expect_equal(p$status[p$acronym == "CITYPULSE"], "finished")
+  expect_equal(p$end_date[p$acronym == "CITYPULSE"], as.Date("2025-07-31"))
+  expect_error(set_project_status(con, "CITYPULSE", "done"), "Unknown status")
+  expect_error(set_project_status(con, "NOPE", "finished"), "No project")
+})
+
+test_that("Apply asks first, then writes the status and reloads", {
+  db <- seeded_file_db()
+  reloads <- 0
+  stored <- function(acronym) {
+    con <- db_connect(db)
+    on.exit(DBI::dbDisconnect(con))
+    p <- read_projects(con)
+    p$status[p$acronym == acronym]
+  }
+  testServer(
+    mod_projects_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = reactive("DSAI"), period = reactive(NULL), status_filter = reactive(STATUSES),
+                ref_date = reactive(as.Date("2026-10-18")), db_path = db,
+                on_change = \() reloads <<- reloads + 1),
+    {
+      expect_match(output$check_table, "<th>Apply<", fixed = TRUE)
+      # A status the table does not offer is ignored.
+      session$setInputs(apply = list(project = "CITYPULSE", status = "draft"))
+      expect_null(pending_fix())
+      session$setInputs(apply = list(project = "CITYPULSE", status = "finished"))
+      expect_equal(pending_fix()$to, "finished")
+      expect_equal(stored("CITYPULSE"), "running")  # nothing written before confirming
+      session$setInputs(confirm_apply = 1)
+      expect_equal(stored("CITYPULSE"), "finished")
+      expect_equal(reloads, 1)
+    }
+  )
+})
+
+test_that("Status check shows no Apply buttons without a database", {
+  testServer(
+    mod_projects_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = reactive("DSAI"), period = reactive(NULL), status_filter = reactive(STATUSES)),
+    expect_false(grepl("<th>Apply<", output$check_table, fixed = TRUE))
+  )
+})
+
+test_that("Q3: applying every offered correction leaves nothing to check", {
+  con <- new_db()
+  on.exit(DBI::dbDisconnect(con))
+  chk <- status_check_table(pe)
+  purrr::walk2(chk$acronym, chk$fix_to, \(a, f) set_project_status(con, a, f[1]))
+  t2 <- read_all(con)
+  expect_equal(nrow(status_check_table(projects_eff(t2$project, t2$funds_group, as.Date("2026-10-18")))), 0)
+})
