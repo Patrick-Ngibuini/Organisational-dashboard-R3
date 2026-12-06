@@ -69,7 +69,30 @@ format in [`docs/questions_Q9-Q11.md`](docs/questions_Q9-Q11.md).
 
 ## How to run
 
-### Requirements
+### With Docker
+
+You need Docker (Docker Desktop on Windows and macOS) and the dataset
+**`seed.json`** (see [Data](#data)).
+
+1. Copy `seed.json` into the `data/` folder: `data/seed.json`.
+2. From the repository folder, run:
+   ```sh
+   docker compose up
+   ```
+   The first time, Docker builds the image and installs the packages pinned in
+   `renv.lock`. This takes a few minutes; later starts reuse the image.
+3. Open <http://localhost:3838>.
+
+`data/` and `db/` are mounted from the repository folder. On the first start
+the app builds `db/app.sqlite` from `data/seed.json`, and the database stays
+there between runs. It is the same file the app uses when you start it from R.
+After you change the code, run `docker compose up --build`.
+
+### Without Docker
+
+To run the app from R, which you also need for the tests:
+
+#### Requirements
 
 - **R 4.6.2** — <https://cran.r-project.org>
 - **Rtools 4.6** (Windows only) — a few packages are built from source
@@ -80,7 +103,7 @@ All R packages and their exact versions are pinned in `renv.lock` (shiny,
 bslib, visNetwork, plotly, DT, r2d3, igraph, RSQLite, dplyr, writexl, testthat,
 …). You do not install them one by one.
 
-### Steps
+#### Steps
 
 1. Clone the repository and copy `seed.json` into the `data/` folder:
    `data/seed.json`.
@@ -97,6 +120,8 @@ bslib, visNetwork, plotly, DT, r2d3, igraph, RSQLite, dplyr, writexl, testthat,
    ```
    On the first start the app builds the database `db/app.sqlite` from
    `data/seed.json`. Later starts read the database directly.
+
+### Other data
 
 To load other data, use **Import / export** at the right of the navbar: export
 saves everything as a JSON file in the `seed.json` format, import replaces all
@@ -187,9 +212,8 @@ when it is valid. Both are behind **Import / export** in the navbar.
 - **visNetwork** for the graph — click, double-click, hover and zoom out of the
   box, and highlights can be updated without redrawing. igraph does the graph
   calculations (shortest path, communities).
-- **Differences from the assignment brief** — the app starts with
-  `shiny::runApp()` instead of `docker compose up`; there are no edit forms
-  (data changes go through JSON import); the search is keyword-based rather than
+- **Differences from the assignment brief** — there are no edit forms (data
+  changes go through JSON import); the search is keyword-based rather than
   semantic, and the grounded chat (optional in the brief) is not built.
 
 ## Project layout
@@ -215,6 +239,7 @@ when it is valid. Both are behind **Import / export** in the navbar.
 | `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
 | `docs/Asking_right_questions.pdf` | Our analysis questions (Q1–Q8): users, stories, acceptance criteria |
 | `docs/questions_Q9-Q11.md` | Addendum: Q9–Q11 and story S9, in the same format |
+| `Dockerfile`, `docker-compose.yml` | The image (R 4.6.2, packages from `renv.lock`) and `docker compose up` on port 3838, with `data/` and `db/` mounted |
 | `data/build_csv.py` | Course script that flattens `seed.json` into CSVs (not used by the app) |
 
 Each tab is a Shiny *module*: the UI and server code of one tab live together in

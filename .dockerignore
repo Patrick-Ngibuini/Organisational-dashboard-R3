@@ -1,0 +1,11 @@
+# Only what the Dockerfile copies is needed; data/ and db/ are mounted.
+.git
+.idea
+.Rproj.user
+renv/library
+renv/staging
+data
+db
+docs
+tests
+HANDOFF.md
