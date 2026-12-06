@@ -63,7 +63,30 @@ diagram is tagged with the question it answers (Q1–Q11).
 
 ## How to run
 
-### Requirements
+### With Docker
+
+You need Docker (Docker Desktop on Windows and macOS) and the dataset
+**`seed.json`** (see [Data](#data)).
+
+1. Copy `seed.json` into the `data/` folder: `data/seed.json`.
+2. From the repository folder, run:
+   ```sh
+   docker compose up
+   ```
+   The first time, Docker builds the image and installs the packages pinned in
+   `renv.lock`. This takes a few minutes; later starts reuse the image.
+3. Open <http://localhost:3838>.
+
+`data/` and `db/` are mounted from the repository folder. On the first start
+the app builds `db/app.sqlite` from `data/seed.json`, and the database stays
+there between runs. It is the same file the app uses when you start it from R.
+After you change the code, run `docker compose up --build`.
+
+### Without Docker
+
+To run the app from R, which you also need for the tests:
+
+#### Requirements
 
 - **R 4.6.2** — <https://cran.r-project.org>
 - **Rtools 4.6** (Windows only) — a few packages are built from source
@@ -74,7 +97,7 @@ All R packages and their exact versions are pinned in `renv.lock` (shiny,
 bslib, visNetwork, plotly, DT, r2d3, igraph, RSQLite, dplyr, writexl, testthat,
 …). You do not install them one by one.
 
-### Steps
+#### Steps
 
 1. Clone the repository and copy `seed.json` into the `data/` folder:
    `data/seed.json`.
@@ -175,8 +198,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 - **visNetwork** for the graph — click, double-click, hover and zoom out of the
   box, and highlights can be updated without redrawing. igraph does the graph
   calculations (shortest path, communities).
-- **Differences from the assignment brief** — the app starts with
-  `shiny::runApp()` instead of `docker compose up`; JSON import and export exist
+- **Differences from the assignment brief** — JSON import and export exist
   as functions (`import_seed()`, `export_seed()`) but not yet as buttons in the
   app, and there are no edit forms; the search is keyword-based rather than
   semantic, and the grounded chat (optional in the brief) is not built.
@@ -202,6 +224,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 | `tests/testthat/` | Unit and server tests |
 | `docs/app_diagram.mmd` | Mermaid diagram of inputs → calculations → outputs |
 | `docs/Asking_right_questions.pdf` | Our analysis questions (Q1–Q11) |
+| `Dockerfile`, `docker-compose.yml` | The image (R 4.6.2, packages from `renv.lock`) and `docker compose up` on port 3838, with `data/` and `db/` mounted |
 | `data/build_csv.py` | Course script that flattens `seed.json` into CSVs (not used by the app) |
 
 Each tab is a Shiny *module*: the UI and server code of one tab live together in

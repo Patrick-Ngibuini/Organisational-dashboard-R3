@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3838:3838"
+    volumes:
+      # data/seed.json is not in the repository: copy it in before the first start.
+      - ./data:/app/data
+      # The SQLite database lives on the host, so it survives a rebuild.
+      - ./db:/app/db
