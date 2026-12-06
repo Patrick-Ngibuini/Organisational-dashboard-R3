@@ -35,7 +35,7 @@ of them, or to go one step deeper. Eleven views in five tabs:
 |---|---|---|
 | **Start** | The three questions as cards, each one click from its answer, **Find an expert**, and the size of the dataset at a glance. Find an expert: type any topic and get the colleagues who know about it (ranked, with the skill, project or bio text that matched), the projects on it, and the companies we worked with on them. A link like `…/?q=dashboards` opens with that search | Questions 1 and 3 answered directly; question 2 jumps to the network |
 | **Overview** | One-sentence headline (projects really running, idle staff, records to correct), KPI cards, budget and approved applications per year, key contacts and partners with no running project, Excel export | The state of the department at a glance, and which partners to keep warm |
-| **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners, people & skills). Click a node for its details; double-click for its neighbourhood (a company: its departments, contacts and their projects) | Question 2: research group SET + the Partners view shows the energy partners and the projects that link us |
+| **Network** · Network | Interactive graph (visNetwork) with view presets (people & projects, partners with our research groups, people & skills). Click a node for its details; double-click for its neighbourhood (a company: its departments, their contacts, those contacts' projects and the research groups funding them, also listed in the details panel) | Question 2: research group SET + the Partners view shows the energy partners and the projects that link us |
 | **Network** · Shortest path | The chain of people, projects and contacts between two people (in plain words: “works on as researcher”, “funded with EUR 90,000”), by fewest steps, shared projects only, or closest ties. Opens with an example | “Who can introduce me to …?” — our definition of network distance |
 | **Network** · What if a project ends? | Which partners lose their last link with us when a project ends on a given date. Opens with the first project at its planned end | The network as something that changes, not a snapshot |
 | **Projects** · Timeline | Dated projects per research group, coloured by real status, with a “today” line at the reference date | When things run and overlap |
@@ -189,7 +189,7 @@ with 8 departments, 15 external contacts and about 150 relations.
 | `R/db.R` | Database schema, `db_connect()`, `import_seed()`, `export_seed()` |
 | `R/read.R` | `read_*()` functions: one clean table per node and edge type |
 | `R/validate.R` | Business-rule checks, `validate_data()` |
-| `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `node_details()` |
+| `R/derive.R` | Derived values and the graph: `projects_eff()`, `build_graph()`, `filter_graph()`, `ego_graph()`, `company_ego()`, `node_details()` |
 | `R/insights.R` | The calculations behind every tab |
 | `R/search.R` | Find an expert: `expert_search()` |
 | `R/theme.R` | The one colour palette and chart style used on every tab |
