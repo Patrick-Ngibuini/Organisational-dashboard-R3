@@ -53,8 +53,15 @@ ui <- page_navbar(
       selectInput("group", "Research group", choices = group_choices,
                   selected = group_choices, multiple = TRUE)
     ),
+    # Overview uses status and period only for the key contacts (Q1); its KPIs
+    # and charts follow the year slider on the tab itself.
     conditionalPanel(
-      "input.main_tab == 'Network' || input.main_tab == 'Projects'",
+      "input.main_tab == 'Network' || input.main_tab == 'Projects' || input.main_tab == 'Overview'",
+      conditionalPanel(
+        "input.main_tab == 'Overview'",
+        p(class = "text-muted small mb-2",
+          "On Overview, project status and period only decide which projects count for the key contacts.")
+      ),
       checkboxGroupInput("status_filter", "Project status", choices = STATUSES,
                          selected = setdiff(STATUSES, "rejected")),
       dateRangeInput("period", "Period", start = period_default[1], end = period_default[2])

@@ -49,8 +49,8 @@ mod_kpis_ui <- function(id, years) {
             div(class = "pb-3", actionButton(ns("show_contact"), "Show in the network", class = "btn-sm"))),
         DT::DTOutput(ns("contacts_table")),
         p(class = "text-muted small mb-0",
-          "Click a contact to select them everywhere; the sidebar's project status and period filters ",
-          "decide which projects count.")
+          "Click a contact to select them everywhere. The sidebar's research group, project status and ",
+          "period filters decide which projects count (the year slider above does not).")
       ),
       card(card_header("Partners with no running project"), DT::DTOutput(ns("partner_table")))
     )

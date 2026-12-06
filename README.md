@@ -54,6 +54,8 @@ the search results and the stand-ins.
 
 The sidebar filters (reference date, research group, project status, period)
 apply to every tab, and only the filters that act on the current tab are shown.
+On the Overview, project status and period only act on the key contacts; the
+KPIs and charts there follow the tab's own year slider.
 Colours are the same everywhere (Okabe–Ito, readable for colour-blind users):
 one colour per research group, one per project status.
 
