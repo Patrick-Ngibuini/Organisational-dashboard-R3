@@ -201,9 +201,12 @@ mod_people_server <- function(id, tables, projects_eff, selected_node, group, re
       for (g in sort(group())) {
         rows <- used[used$research_group == g, ]
         if (nrow(rows) == 0) next
+        # Build the hover text now: a `~` formula is only evaluated when the chart
+        # is drawn, after the loop, so `g` would be the last group for every bar.
+        rows$hover <- paste0("<b>", rows$skill, "</b> · ", g, "<br>", rows$who)
         p <- plotly::add_bars(p, data = rows, y = ~skill, x = ~people, orientation = "h", name = paste(g, "· on a running project"),
                               marker = list(color = group_colour(g)),
-                              hovertext = ~paste0("<b>", skill, "</b> · ", g, "<br>", who), hoverinfo = "text")
+                              hovertext = ~hover, hoverinfo = "text")
       }
       p |>
         plotly::add_bars(data = s, y = ~skill, x = ~idle, orientation = "h", name = "On no running project",

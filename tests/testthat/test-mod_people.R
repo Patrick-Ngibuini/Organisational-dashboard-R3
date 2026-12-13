@@ -112,3 +112,19 @@ test_that("skill gaps read as what a stand-in would need to learn", {
   expect_equal(learn_text("Explainable AI (none vs expert), Python (basic vs advanced)"),
                "Explainable AI (expert), Python (basic \u2192 advanced)")
 })
+
+test_that("skills-in-use hover names the group of each bar, not the last group", {
+  # At this reference date only SENIORLINK runs, and its team is all HCD.
+  testServer(
+    mod_people_server,
+    args = list(tables = tables, projects_eff = reactive(pe), selected_node = reactiveVal(NULL),
+                group = reactive(c("DSAI", "HCD", "SET")), ref_date = reactive(ref)),
+    {
+      session$setInputs(leaver = "bram.wouters@example.org", category = "All",
+                        max_holders = 1, min_level = "expert")
+      chart <- output$skill_use_chart
+      expect_match(chart, "Prototyping.{0,20} · HCD")
+      expect_no_match(chart, "Prototyping.{0,20} · SET")
+    }
+  )
+})
